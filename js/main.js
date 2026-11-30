@@ -1,0 +1,572 @@
+/* Argentino – Dino Ride · setup, input, cameras, NPC dinos, stars and the game loop */
+(function () {
+  'use strict';
+  const G = window.G;
+  const W = G.WORLD;
+  const $ = (id) => document.getElementById(id);
+  const params = new URLSearchParams(location.search);
+  const coarse = !!(window.matchMedia && matchMedia('(pointer: coarse)').matches);
+  const lowQ = params.get('q') === 'low';
+  let savedLang = null;
+  try { savedLang = localStorage.getItem('argentino-lang'); } catch (e) { /* ignore */ }
+  const lang0 = params.get('lang') || savedLang || ((navigator.language || 'en').toLowerCase().indexOf('de') === 0 ? 'de' : 'en');
+  const hud = new G.HUD(lang0, coarse);
+
+  // ---------- renderer, scene, lights, cameras ----------
+  const renderer = new THREE.WebGLRenderer({ antialias: !lowQ, powerPreference: 'high-performance', preserveDrawingBuffer: params.has('debug') });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, lowQ ? 1 : coarse ? 1.5 : 2));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.shadowMap.enabled = !lowQ;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  $('app').appendChild(renderer.domElement);
+  const canvas = renderer.domElement;
+  const touch = new G.TouchControls(canvas, () => hud.isTouch);
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(W.FOG);
+  scene.fog = new THREE.Fog(W.FOG, 120, 560);
+  const hemi = new THREE.HemisphereLight(0xd6ecff, 0x6b7f4a, 0.8);
+  scene.add(hemi);
+  const sun = new THREE.DirectionalLight(0xfff0d4, 0.85);
+  sun.castShadow = !lowQ;
+  sun.shadow.mapSize.set(coarse ? 1024 : 2048, coarse ? 1024 : 2048);
+  Object.assign(sun.shadow.camera, { left: -55, right: 55, top: 55, bottom: -55, near: 1, far: 400 });
+  sun.shadow.camera.updateProjectionMatrix();
+  sun.shadow.bias = -0.0004;
+  sun.shadow.normalBias = 0.04;
+  scene.add(sun, sun.target);
+  const moonLight = new THREE.DirectionalLight(0x9fb4ff, 0); // soft blue moonlight, no shadows
+  scene.add(moonLight, moonLight.target);
+  const fpCam = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.1, 2200);
+  const orbitCam = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.5, 2200);
+
+  // ---------- game state ----------
+  const GEARS = [0, 2.2, 4.2, 6.5]; // m/s: stop, slow, walk, fast
+  const IDLE = { mx: 0, my: 0, lookX: 0, lookY: 0, jump: false, run: false, interact: false, steer: 0 };
+  let world, dino, mama, baby, dinos, obstacles, player, ai, mapBg, dayNight, total = 0;
+  const START_H = params.has('time') ? G.clamp(parseFloat(params.get('time')) || 0, 0, 24) : G.DAYNIGHT.START_HOUR;
+  let sleep = null, duskShown = false;
+  const sfx = new G.SoundFX();
+  let state = 'loading'; // loading | start | play | pause | win
+  let view = params.get('view') === 'orbit' ? 'orbit' : 'fp';
+  let gear = 0, collected = 0, time = 0;
+  let orbitYaw = 0.7, orbitPitch = 0.42, orbitDist = 46, orbitCur = 46;
+  let lastTick = 0, edgeToastT = 0, roarCD = 0, fireT = 0, fireNext = 0, mapT = 0, blockedT = 0, lastX = 0, lastZ = 0;
+  const timers = [];
+  const after = (sec, fn) => timers.push({ t: sec, fn });
+  const tmpV = new THREE.Vector3(), target = new THREE.Vector3(), dinoCenter = new THREE.Vector3();
+
+  // ---------- input ----------
+  const keys = {}, pressed = {};
+  let mouseDX = 0, mouseDY = 0, dragging = false, wasLocked = false, suppressPause = false;
+  const isLocked = () => document.pointerLockElement === canvas;
+  function lock() {
+    if (hud.isTouch || !canvas.requestPointerLock || isLocked()) return;
+    try {
+      const p = canvas.requestPointerLock();
+      if (p && p.catch) p.catch(() => {});
+    } catch (e) { /* drag-to-look still works */ }
+  }
+  function unlock() {
+    if (!isLocked()) return;
+    suppressPause = true;
+    document.exitPointerLock();
+  }
+  window.addEventListener('keydown', (e) => {
+    if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].indexOf(e.code) >= 0) e.preventDefault();
+    if (!e.repeat) pressed[e.code] = (pressed[e.code] || 0) + 1; // count presses, several can land in one frame
+    keys[e.code] = true;
+    if (e.code === 'Escape' && state === 'play' && !isLocked()) pause();
+  });
+  window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+  window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
+  document.addEventListener('pointerlockchange', () => {
+    if (isLocked()) { wasLocked = true; return; }
+    if (wasLocked && state === 'play' && !suppressPause) pause();
+    wasLocked = false;
+    suppressPause = false;
+  });
+  canvas.addEventListener('mousedown', (e) => {
+    if (state !== 'play' || e.button !== 0 || hud.isTouch) return; // in touch mode the on-screen controls handle the view
+    dragging = true;
+    lock();
+  });
+  window.addEventListener('mouseup', () => { dragging = false; });
+  window.addEventListener('mousemove', (e) => {
+    if (state === 'play' && !hud.isTouch && (isLocked() || dragging)) { mouseDX += e.movementX || 0; mouseDY += e.movementY || 0; }
+  });
+  canvas.addEventListener('wheel', (e) => { orbitDist = G.clamp(orbitDist * (1 + e.deltaY * 0.001), 18, 110); }, { passive: true });
+  // auto-detect tablets, unless controls were picked in the menu
+  window.addEventListener('touchstart', () => { if (!hud.isTouch && !hud.userChoice) hud.setTouch(true); }, { passive: true });
+  hud.onControls = () => {
+    touch.reset();
+    dragging = false;
+    mouseDX = mouseDY = 0;
+  };
+
+  function readInput() {
+    const k = (c) => !!keys[c];
+    const fwd = (k('KeyW') || k('ArrowUp') ? 1 : 0) - (k('KeyS') || k('ArrowDown') ? 1 : 0);
+    const rgt = (k('KeyD') || k('ArrowRight') ? 1 : 0) - (k('KeyA') || k('ArrowLeft') ? 1 : 0);
+    const inp = {
+      mx: G.clamp(rgt + touch.joyX, -1, 1),
+      my: G.clamp(fwd + touch.joyY, -1, 1),
+      lookX: mouseDX * 0.0024 + touch.lookDX * 0.006,
+      lookY: mouseDY * 0.0024 + touch.lookDY * 0.006,
+      jump: !!pressed.Space || touch.take('jump'),
+      run: k('ShiftLeft') || k('ShiftRight'),
+      interact: !!(pressed.KeyE || pressed.Enter || pressed.NumpadEnter) || touch.take('use'),
+      steer: G.clamp(rgt + touch.joyX, -1, 1),
+      gearUp: (pressed.KeyW || 0) + (pressed.ArrowUp || 0) + (touch.take('faster') ? 1 : 0),
+      gearDown: (pressed.KeyS || 0) + (pressed.ArrowDown || 0) + (touch.take('slower') ? 1 : 0),
+      roar: !!pressed.KeyR || touch.take('roar'),
+      view: !!(pressed.KeyC || pressed.KeyV) || touch.take('view'),
+      mute: !!pressed.KeyM,
+    };
+    // on touch, flicking the stick up/down at the wheel changes the speed
+    if (touch.joyY > 0.75 && !touch.flick) { inp.gearUp++; touch.flick = true; }
+    else if (touch.joyY < -0.75 && !touch.flick) { inp.gearDown++; touch.flick = true; }
+    else if (Math.abs(touch.joyY) < 0.4) touch.flick = false;
+    mouseDX = mouseDY = 0;
+    touch.lookDX = touch.lookDY = 0;
+    for (const c in pressed) pressed[c] = 0;
+    return inp;
+  }
+
+  // ---------- wild dinos: mama wanders around her meadow, baby follows mama ----------
+  class WanderAI {
+    constructor(d, home, leader) {
+      this.d = d; this.home = home; this.leader = leader;
+      this.target = null; this.wait = 1 + Math.random() * 2; this.stuck = 0;
+      this.lx = d.x; this.lz = d.z;
+    }
+    pick(awayFrom) {
+      for (let i = 0; i < 30; i++) {
+        const a = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()) * this.home.r;
+        const x = this.home.x + Math.cos(a) * r, z = this.home.z + Math.sin(a) * r;
+        if (awayFrom && Math.hypot(x - awayFrom.x, z - awayFrom.z) < 35) continue;
+        if (world.heightAt(x, z) < W.WATER_Y + 0.5) continue;
+        return { x, z };
+      }
+      return { x: this.home.x, z: this.home.z };
+    }
+    update(dt) {
+      const d = this.d;
+      const v = Math.hypot(d.x - this.lx, d.z - this.lz) / dt;
+      this.lx = d.x;
+      this.lz = d.z;
+      // wild dinos sleep at night (standing, head down)
+      if (dayNight.night > 0.65) d.sleeping = true;
+      else if (dayNight.night < 0.3) d.sleeping = false;
+      if (d.sleeping) {
+        d.ctl.steer = G.damp(d.ctl.steer, 0, 3, dt);
+        d.ctl.targetSpeed = 0;
+        this.target = null;
+        this.wait = 1 + Math.random() * 3;
+        this.stuck = 0;
+        return;
+      }
+      let tx = null, tz = null, cruise = 0;
+      if (this.leader) {
+        const L = this.leader, lx = 5, lz = -8;
+        tx = L.x + (lx * L.ch + lz * L.sh);
+        tz = L.z + (-lx * L.sh + lz * L.ch);
+        const dist = Math.hypot(tx - d.x, tz - d.z);
+        cruise = dist > 14 ? 2.6 : dist > 4 ? Math.max(1.2, L.speed) : 0;
+      } else {
+        const pd = Math.hypot(dino.x - d.x, dino.z - d.z);
+        if (pd < 24 && (!this.target || Math.hypot(this.target.x - dino.x, this.target.z - dino.z) < 30)) {
+          this.target = this.pick(dino);
+          this.wait = 0;
+        }
+        if (!this.target) {
+          this.wait -= dt;
+          if (this.wait <= 0) this.target = this.pick(null);
+        } else {
+          tx = this.target.x;
+          tz = this.target.z;
+          cruise = 1.6;
+          this.stuck = d.speed > 0.5 && v < 0.3 ? this.stuck + dt : 0;
+          if (Math.hypot(tx - d.x, tz - d.z) < 5 || this.stuck > 4) {
+            this.target = null;
+            this.wait = 3 + Math.random() * 6;
+            this.stuck = 0;
+            tx = null;
+          }
+        }
+      }
+      if (tx !== null && cruise > 0) {
+        const diff = G.angleDiff(d.heading, Math.atan2(tx - d.x, tz - d.z));
+        d.ctl.steer = G.clamp(-diff * 1.8, -1, 1);
+        d.ctl.targetSpeed = cruise * (Math.abs(diff) > 1.0 ? 0.35 : 1);
+      } else {
+        d.ctl.steer = G.damp(d.ctl.steer, 0, 3, dt);
+        d.ctl.targetSpeed = 0;
+      }
+    }
+  }
+
+  // ---------- game actions ----------
+  function setGear(g, silent) {
+    const ng = G.clamp(g, 0, 3);
+    if (ng !== gear && !silent) sfx.clunk();
+    gear = ng;
+    dino.ctl.gear = gear;
+    dino.ctl.targetSpeed = GEARS[gear];
+  }
+  hud.onGear = (g) => { if (player && player.mode === 'helm') setGear(g); };
+
+  function startHint() { return hud.t(hud.isTouch ? 'touchStartHint' : 'startHint'); }
+
+  function doRoar(force) {
+    if (roarCD > 0 && !force) return;
+    roarCD = 2.4;
+    dino.roar(1);
+    sfx.roar(1, 1);
+    for (const r of [[mama, 1.3, 1.35], [baby, 2.0, 2.3]]) {
+      const d = r[0], dist = Math.hypot(d.x - dino.x, d.z - dino.z);
+      if (dist < 170 && !d.sleeping) after(r[1], () => { d.roar(r[2]); sfx.roar(r[2], G.clamp(1 - dist / 190, 0.12, 0.8)); });
+    }
+  }
+  function toggleView() {
+    view = view === 'fp' ? 'orbit' : 'fp';
+    if (view === 'orbit') { orbitYaw = 0.7; orbitPitch = 0.42; }
+    hud.toast(hud.t(view === 'fp' ? 'viewFp' : 'viewOrbit'), 1.6);
+  }
+  function toggleMute() {
+    sfx.setMuted(!sfx.muted);
+    $('btn-sound').textContent = sfx.muted ? '🔇' : '🔊';
+    hud.toast(hud.t(sfx.muted ? 'soundOff' : 'soundOn'), 1.4);
+  }
+
+  function onStep(d, wx, wz) {
+    const gy = world.heightAt(wx, wz), water = gy < W.WATER_Y - 0.1;
+    activeCam().getWorldPosition(tmpV);
+    const dist = Math.hypot(tmpV.x - wx, tmpV.z - wz);
+    const vol = d === dino ? 0.6 : G.clamp(1 - dist / 140, 0, 1) * 0.9 * d.s;
+    if (state !== 'loading' && state !== 'start') sfx.thump(vol, water);
+    if (water) {
+      world.ripples.emit(wx, W.WATER_Y + 0.08, wz, 1.6 * d.s, 1.8);
+      world.sparkles.burst(wx, W.WATER_Y + 0.4, wz, 12, 5 * d.s, [0xbfe8ff, 0xffffff], 0.7, 12);
+    } else {
+      for (let i = 0; i < 3; i++) {
+        world.puffs.emit(wx + (Math.random() - 0.5) * 1.6 * d.s, gy + 0.25, wz + (Math.random() - 0.5) * 1.6 * d.s,
+          (0.45 + Math.random() * 0.45) * d.s, (Math.random() - 0.5) * 2, 0.9, (Math.random() - 0.5) * 2, 0.9);
+      }
+    }
+    if (d === dino && view === 'fp') player.shake = Math.max(player.shake, 0.03);
+  }
+
+  function checkStars() {
+    for (const s of world.stars) {
+      if (s.collected) continue;
+      if (Math.hypot(s.x - dino.x, s.z - dino.z) < 6.5 || Math.hypot(s.x - dino.headW.x, s.z - dino.headW.z) < 3.8) {
+        world.collectStar(s);
+        collected++;
+        sfx.chime();
+        hud.setStars(collected, total, true);
+        hud.toast('⭐ ' + hud.t('starFound').replace('{n}', collected).replace('{t}', total));
+        if (collected >= total) win();
+      }
+    }
+  }
+
+  // ---------- going to bed: lie down, the screen dims, time flies by, wake up ----------
+  const SLEEP_T = { lie: 0.9, fadeIn: 1.0, lapse: 3.8, fadeOut: 1.6 };
+  function goToSleep() {
+    const toNight = !dayNight.dark, from = dayNight.hours;
+    const to = toNight ? G.DAYNIGHT.NAP_TO : G.DAYNIGHT.WAKE_AT;
+    sleep = { t: 0, from, delta: (((to - from) % 24) + 24) % 24, toNight, woke: false };
+    duskShown = true; // the bed is found – no "go to bed" hint right after waking up at night
+    setGear(0, true); // the dino rests too
+    dino.sleeping = true;
+    sfx.lullaby();
+    hud.sleepMessage(hud.t(toNight ? 'napTime' : 'goodNight'), '💤');
+  }
+  function updateSleep(dt) {
+    if (!sleep) return;
+    sleep.t += dt;
+    const S = SLEEP_T, t = sleep.t, t1 = S.lie, t2 = t1 + S.fadeIn, t3 = t2 + S.lapse;
+    let fade = 1;
+    if (t < t1) fade = 0;
+    else if (t < t2) fade = (t - t1) / S.fadeIn;
+    else if (t < t3) dayNight.setHours(sleep.from + sleep.delta * G.smoothstep(0, 1, (t - t2) / S.lapse));
+    else {
+      if (!sleep.woke) {
+        sleep.woke = true;
+        dayNight.setHours(sleep.from + sleep.delta);
+        const msg = hud.t(sleep.toNight ? 'nightNow' : 'goodMorning'), icon = sleep.toNight ? '🌙' : '☀️';
+        hud.sleepMessage(msg, icon);
+        hud.toast(icon + ' ' + msg, 3);
+        if (sleep.toNight) sfx.owl(0.7);
+        else sfx.morning();
+      }
+      fade = 1 - (t - t3) / S.fadeOut;
+      if (fade <= 0) {
+        fade = 0;
+        sleep = null;
+        player.canGetUp = true;
+      }
+    }
+    hud.setSleepFade(fade);
+  }
+
+  function win() {
+    state = 'win';
+    setGear(0, true);
+    fireT = 9;
+    fireNext = 0;
+    after(0.4, () => sfx.fanfare());
+    after(1.0, () => doRoar(true));
+    after(1.8, () => { unlock(); hud.showWin(true); });
+  }
+  function resetGame() {
+    dino.place(W.START.x, W.START.z, W.START.heading);
+    mama.place(W.NPC_HOME.x, W.NPC_HOME.z, 0.8);
+    baby.place(W.NPC_HOME.x + 8, W.NPC_HOME.z - 7, 0.8);
+    player.reset();
+    dino.ctl.steer = 0;
+    setGear(0, true);
+    world.resetStars();
+    collected = 0;
+    hud.setStars(0, total);
+    dayNight.setHours(START_H);
+    sleep = null;
+    duskShown = false;
+    hud.setSleepFade(0);
+    for (const d of dinos) { d.sleeping = false; d.sleepAmt = 0; }
+  }
+
+  function start() {
+    if (state === 'loading') return;
+    sfx.init();
+    const first = state === 'start';
+    for (const c in pressed) pressed[c] = 0;
+    state = 'play';
+    hud.hideOverlay();
+    applyViewOffset();
+    if (first) hud.toast(startHint(), 6);
+    lock();
+  }
+  function pause() {
+    state = 'pause';
+    hud.showOverlay('pause');
+    unlock();
+  }
+  $('play').addEventListener('click', start);
+  $('btn-help').addEventListener('click', () => { if (state === 'play') pause(); });
+  $('btn-view').addEventListener('click', () => { if (state === 'play') toggleView(); });
+  $('btn-roar').addEventListener('click', () => { if (state === 'play') doRoar(); });
+  $('btn-sound').addEventListener('click', toggleMute);
+  $('btn-keep').addEventListener('click', () => { hud.showWin(false); state = 'play'; lock(); });
+  $('btn-again').addEventListener('click', () => {
+    hud.showWin(false);
+    resetGame();
+    state = 'play';
+    hud.toast(startHint(), 5);
+    lock();
+  });
+
+  // ---------- cameras ----------
+  const activeCam = () => (state === 'start' || state === 'loading' || view === 'orbit' ? orbitCam : fpCam);
+  function applyViewOffset() {
+    const w = window.innerWidth, h = window.innerHeight;
+    if (state === 'start' && w > 760) orbitCam.setViewOffset(w, h, -w * 0.17, 0, w, h);
+    else orbitCam.clearViewOffset();
+  }
+  function updateOrbit(dt, inp, auto) {
+    if (auto) orbitYaw += dt * 0.07;
+    else {
+      orbitYaw -= inp.lookX;
+      orbitPitch = G.clamp(orbitPitch + inp.lookY, 0.04, 1.3);
+    }
+    target.set(dino.x, dino.groundY + 9.5, dino.z);
+    const az = dino.heading + Math.PI + orbitYaw, cp = Math.cos(orbitPitch), sp = Math.sin(orbitPitch);
+    const vx = Math.sin(az) * cp, vz = Math.cos(az) * cp, want = auto ? 44 : orbitDist;
+    // move the camera in front of tall trees that would hide the dino
+    let dist = want;
+    for (const o of world.obstacles) {
+      if (o.kind !== 'tree') continue;
+      const ox = o.x - target.x, oz = o.z - target.z;
+      const s = (ox * vx + oz * vz) / (cp * cp + 1e-6);
+      if (s < 8 || s > want + 4) continue;
+      const px = ox - vx * s, pz = oz - vz * s;
+      if (px * px + pz * pz > 22 || target.y + sp * s > o.y + o.h + 1) continue;
+      dist = Math.min(dist, s - 5);
+    }
+    orbitCur = G.damp(orbitCur, Math.max(dist, 14), dist < orbitCur ? 12 : 3, dt);
+    orbitCam.position.set(target.x + vx * orbitCur, target.y + sp * orbitCur, target.z + vz * orbitCur);
+    const gh = world.heightAt(orbitCam.position.x, orbitCam.position.z) + 2;
+    if (orbitCam.position.y < gh) orbitCam.position.y = gh;
+    orbitCam.lookAt(target);
+  }
+  // orbit camera's forward direction as a yaw angle on the deck (so WASD walks "away from the camera")
+  function camYawLocal() {
+    const fx = target.x - orbitCam.position.x, fz = target.z - orbitCam.position.z, h = dino.heading;
+    return Math.atan2(-(fx * Math.cos(h) - fz * Math.sin(h)), -(fx * Math.sin(h) + fz * Math.cos(h)));
+  }
+  function onResize() {
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    for (const c of [fpCam, orbitCam]) {
+      c.aspect = window.innerWidth / window.innerHeight;
+      c.updateProjectionMatrix();
+    }
+    applyViewOffset();
+  }
+  window.addEventListener('resize', onResize);
+
+  // ---------- main update ----------
+  function step(dt) {
+    time += dt;
+    const inp = readInput();
+    const playing = state === 'play';
+    const I = playing ? inp : IDLE;
+    if (playing) {
+      if (inp.view) toggleView();
+      if (inp.roar) doRoar();
+    }
+    if (inp.mute) toggleMute();
+    if (playing) {
+      if (!sleep) dayNight.advance(dt);
+      updateSleep(dt);
+    }
+
+    let steerT = 0;
+    if (playing && player.mode === 'helm') {
+      steerT = inp.steer;
+      if (inp.gearUp || inp.gearDown) setGear(gear + inp.gearUp - inp.gearDown);
+    }
+    dino.ctl.steer = G.moveToward(dino.ctl.steer, steerT, (steerT !== 0 ? 1.5 : 0.9) * dt);
+    const wa = dino.ctl.steer * 2.6;
+    if (Math.abs(wa - lastTick) > 0.32) { lastTick = wa; sfx.tick(); }
+
+    for (const a of ai) a.update(dt);
+    for (const d of dinos) d.update(dt, time, world, obstacles);
+    for (const d of dinos) {
+      if (d.sleepAmt < 0.7) continue;
+      d.zzzT -= dt;
+      if (d.zzzT <= 0) {
+        d.zzzT = 1.1 + Math.random() * 0.5;
+        dayNight.zzz.emit(d.headW.x, d.headW.y + 1.0 * d.s, d.headW.z, 1.3 * d.s + 0.4);
+      }
+    }
+
+    const fpView = state !== 'start' && view === 'fp';
+    if (!fpView) updateOrbit(dt, I, state === 'start');
+    player.update(dt, I, fpView ? 'fp' : 'orbit', fpView ? 0 : camYawLocal());
+    for (const ev of player.events) {
+      if (ev === 'step' || ev === 'land') sfx.step();
+      else if (ev === 'jump') sfx.jump();
+      else if (ev === 'enter-bed') goToSleep();
+      else if (ev === 'leave-bed') { dino.sleeping = false; sfx.step(); }
+      else sfx.clunk();
+      if (ev === 'enter-helm') hud.toast(hud.t(hud.isTouch ? 'touchHelmHint' : 'helmHint'), 4);
+    }
+    if (playing) checkStars();
+    if (playing && !sleep) {
+      if (dayNight.night > 0.3 && !duskShown) { duskShown = true; hud.toast(hud.t('duskHint'), 6); }
+      else if (dayNight.night < 0.1) duskShown = false;
+    }
+    if (playing && dino.atEdge && edgeToastT <= 0) { hud.toast(hud.t('edge'), 3); edgeToastT = 6; }
+    const moved = Math.hypot(dino.x - lastX, dino.z - lastZ) / dt;
+    lastX = dino.x;
+    lastZ = dino.z;
+    blockedT = playing && dino.ctl.targetSpeed > 1 && moved < 0.35 * dino.speed && !dino.atEdge ? blockedT + dt : 0;
+    if (blockedT > 2.5 && edgeToastT <= 0) { hud.toast(hud.t('blocked'), 3); edgeToastT = 6; blockedT = 0; }
+    edgeToastT -= dt;
+    roarCD -= dt;
+
+    if (fireT > 0) {
+      fireT -= dt;
+      fireNext -= dt;
+      if (fireNext <= 0) {
+        fireNext = 0.3 + Math.random() * 0.3;
+        const sets = [[0xff3b3b, 0xffc21a], [0x2f9bff, 0xffffff], [0xc04bff, 0xff4fb8], [0x2fd94f, 0xffe14a]];
+        const a = Math.random() * Math.PI * 2, r = 18 + Math.random() * 26;
+        world.fireworks.burst(dino.x + Math.cos(a) * r, dino.groundY + 24 + Math.random() * 16, dino.z + Math.sin(a) * r, 70, 14,
+          sets[(Math.random() * sets.length) | 0], 1.8, 5);
+        after(0.15, () => sfx.pop(0.7));
+      }
+    }
+    for (let i = timers.length - 1; i >= 0; i--) {
+      timers[i].t -= dt;
+      if (timers[i].t <= 0) {
+        const f = timers[i].fn;
+        timers.splice(i, 1);
+        f();
+      }
+    }
+
+    const cam = activeCam();
+    cam.getWorldPosition(tmpV);
+    dinoCenter.set(dino.x, dino.groundY, dino.z);
+    dayNight.update(dt, time, tmpV, dinoCenter); // moves the sun, so it runs before world.update
+    world.update(dt, time, tmpV);
+    sun.target.position.copy(dinoCenter);
+    sun.position.copy(sun.target.position).addScaledVector(W.SUN_DIR, 160);
+    sfx.night = dayNight.night;
+    sfx.update(dt);
+
+    player.avatar.visible = cam === orbitCam;
+    dino.hands.visible = player.mode === 'helm' && cam === fpCam;
+    const fovT = player.mode === 'scope' && fpView ? 18 : 70;
+    if (Math.abs(fpCam.fov - fovT) > 0.05) {
+      fpCam.fov = G.damp(fpCam.fov, fovT, 8, dt);
+      fpCam.updateProjectionMatrix();
+    }
+    hud.update(dt, { mode: playing ? player.mode : 'none', nearest: player.nearest, canGetUp: player.canGetUp, gear, steer: dino.ctl.steer, view: fpView ? 'fp' : 'orbit' });
+    hud.setClock(dayNight.timeText(), dayNight.icon());
+    mapT -= dt;
+    if (mapT <= 0 && state !== 'start') {
+      mapT = 1 / 20;
+      hud.drawMinimap(world, dino, [mama, baby], mapBg, 170);
+    }
+  }
+
+  const clock = new THREE.Clock();
+  function frame() {
+    requestAnimationFrame(frame);
+    const dt = Math.min(clock.getDelta(), 0.05);
+    if (state !== 'pause' && state !== 'loading' && dt > 0) step(dt);
+    if (state !== 'loading') renderer.render(scene, activeCam());
+  }
+
+  function init() {
+    world = new G.World(scene);
+    dino = new G.Dino({ platform: true, palette: 'player' });
+    mama = new G.Dino({ palette: 'mama', scale: 0.78 });
+    baby = new G.Dino({ palette: 'baby', scale: 0.4 });
+    dinos = [dino, mama, baby];
+    for (const d of dinos) { d.addTo(scene); d.onStep = onStep; }
+    obstacles = world.obstacles.concat(dino.obstacles, mama.obstacles, baby.obstacles);
+    player = new G.Player(dino, fpCam);
+    ai = [new WanderAI(mama, W.NPC_HOME, null), new WanderAI(baby, W.NPC_HOME, mama)];
+    dayNight = new G.DayNight({ scene, world, hemi, sun, moon: moonLight, lamps: dino.lamps });
+    mapBg = world.makeMapCanvas(170, 256);
+    total = world.stars.length;
+    resetGame();
+    state = 'start';
+    applyViewOffset();
+    hud.setReady();
+    step(1 / 60);
+    frame();
+    if (params.has('autostart')) start();
+  }
+  setTimeout(init, 30);
+
+  // small debug/test hook
+  window.game = {
+    get state() { return state; },
+    get world() { return world; }, get dino() { return dino; }, get player() { return player; },
+    get mama() { return mama; }, get baby() { return baby; }, get ai() { return ai; }, get obstacles() { return obstacles; }, get sfx() { return sfx; },
+    get dayNight() { return dayNight; }, get sleeping() { return !!sleep; },
+    setTime: (h) => dayNight.setHours(h),
+    advance: (sec, h) => { h = h || 1 / 30; for (let t = 0; t < sec; t += h) step(h); },
+    start, pause, setGear: (g) => setGear(g), toggleView, roar: () => doRoar(true),
+    orbit: (yaw, pitch, dist) => { view = 'orbit'; orbitYaw = yaw; orbitPitch = pitch; if (dist) orbitDist = dist; },
+    teleport: (x, z, h) => dino.place(x, z, h === undefined ? dino.heading : h),
+    key: (code, down) => { if (down) { if (!keys[code]) pressed[code] = (pressed[code] || 0) + 1; keys[code] = true; } else keys[code] = false; },
+    look: (dx, dy) => { mouseDX += dx; mouseDY += dy; },
+    info: () => ({ state, view, gear, collected, total, mode: player.mode, x: dino.x, z: dino.z, heading: dino.heading, speed: dino.speed, p: player.pos.toArray(), time: dayNight.timeText(), night: +dayNight.night.toFixed(2), errors: window.__errors }),
+  };
+})();

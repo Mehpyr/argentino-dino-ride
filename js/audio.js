@@ -1,0 +1,338 @@
+/* Argentino – Dino Ride · procedural sound effects (WebAudio, no audio files needed) */
+(function () {
+  'use strict';
+  const G = window.G;
+
+  class SoundFX {
+    constructor() {
+      this.ctx = null;
+      this.ready = false;
+      this.muted = false;
+      this.birdTimer = 2.5;
+      this.night = 0; // 0 = day, 1 = night (set by the game every frame)
+      this.cricketT = 1;
+      this.owlT = 8;
+    }
+
+    init() {
+      if (this.ctx) {
+        if (this.ctx.state === 'suspended') this.ctx.resume();
+        return;
+      }
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      try { this.ctx = new AC(); } catch (e) { return; }
+      const ctx = this.ctx;
+      this.master = ctx.createGain();
+      this.master.gain.value = this.muted ? 0 : 0.9;
+      const comp = ctx.createDynamicsCompressor();
+      comp.threshold.value = -16;
+      comp.ratio.value = 4;
+      this.master.connect(comp);
+      comp.connect(ctx.destination);
+      const len = Math.floor(ctx.sampleRate * 2);
+      this.noise = ctx.createBuffer(1, len, ctx.sampleRate);
+      const d = this.noise.getChannelData(0);
+      for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+      this.ready = true;
+      this.startAmbient();
+    }
+
+    setMuted(m) {
+      this.muted = m;
+      if (this.master) this.master.gain.setTargetAtTime(m ? 0 : 0.9, this.ctx.currentTime, 0.05);
+    }
+
+    // ---- building blocks ----
+    env(gainNode, t, peak, attack, release) {
+      const g = gainNode.gain;
+      g.setValueAtTime(0.0001, t);
+      g.exponentialRampToValueAtTime(Math.max(peak, 0.0002), t + attack);
+      g.exponentialRampToValueAtTime(0.0001, t + attack + release);
+    }
+    osc(type, freq, t, dur) {
+      const o = this.ctx.createOscillator();
+      o.type = type;
+      o.frequency.setValueAtTime(freq, t);
+      o.start(t);
+      o.stop(t + dur);
+      return o;
+    }
+    noiseSrc(t, dur) {
+      const n = this.ctx.createBufferSource();
+      n.buffer = this.noise;
+      n.loop = true;
+      n.start(t, Math.random() * 1.5);
+      n.stop(t + dur);
+      return n;
+    }
+    filter(type, freq, q) {
+      const f = this.ctx.createBiquadFilter();
+      f.type = type;
+      f.frequency.value = freq;
+      if (q !== undefined) f.Q.value = q;
+      return f;
+    }
+    gain(v) {
+      const g = this.ctx.createGain();
+      g.gain.value = v === undefined ? 1 : v;
+      return g;
+    }
+
+    startAmbient() {
+      const ctx = this.ctx, t = ctx.currentTime;
+      // soft wind with slow gusts
+      const n = this.ctx.createBufferSource();
+      n.buffer = this.noise;
+      n.loop = true;
+      const lp = this.filter('lowpass', 420, 0.3);
+      const g = this.gain(0.035);
+      const lfo = ctx.createOscillator();
+      lfo.frequency.value = 0.08;
+      const lg = this.gain(0.02);
+      lfo.connect(lg);
+      lg.connect(g.gain);
+      n.connect(lp); lp.connect(g); g.connect(this.master);
+      n.start(t); lfo.start(t);
+    }
+
+    update(dt) {
+      if (!this.ready || this.muted) return;
+      const night = this.night;
+      this.birdTimer -= dt;
+      if (this.birdTimer <= 0) {
+        if (night < 0.5) this.bird();
+        this.birdTimer = 3 + Math.random() * 7;
+      }
+      if (night > 0.5) {
+        this.cricketT -= dt;
+        if (this.cricketT <= 0) { this.cricket(night); this.cricketT = 0.2 + Math.random() * 0.8; }
+        this.owlT -= dt;
+        if (this.owlT <= 0) { this.owl(0.35); this.owlT = 16 + Math.random() * 20; }
+      }
+    }
+
+    // a cricket: a few very short, high chirps from a random side
+    cricket(vol) {
+      const t = this.ctx.currentTime + 0.02, f = 4300 + Math.random() * 900, n = 2 + ((Math.random() * 3) | 0);
+      let out = this.master;
+      if (this.ctx.createStereoPanner) {
+        out = this.ctx.createStereoPanner();
+        out.pan.value = Math.random() * 1.6 - 0.8;
+        out.connect(this.master);
+      }
+      for (let i = 0; i < n; i++) {
+        const t0 = t + i * 0.05;
+        const o = this.osc('sine', f, t0, 0.05);
+        const g = this.gain(0);
+        this.env(g, t0, 0.011 * vol, 0.004, 0.03);
+        o.connect(g); g.connect(out);
+      }
+    }
+
+    // a friendly owl: "hoo-hoo"
+    owl(vol) {
+      if (!this.ready) return;
+      const t = this.ctx.currentTime + 0.05;
+      [[0, 0.32, 1], [0.45, 0.55, 0.93]].forEach(function (p) {
+        const t0 = t + p[0], f = 410 * p[2];
+        const o = this.osc('sine', f * 1.04, t0, p[1] + 0.12);
+        o.frequency.exponentialRampToValueAtTime(f * 0.94, t0 + p[1]);
+        const g = this.gain(0);
+        this.env(g, t0, 0.12 * vol, 0.06, p[1]);
+        o.connect(g); g.connect(this.master);
+      }, this);
+    }
+
+    // one note of a little music box
+    musicBox(f, t, vol) {
+      [[1, 1, 1.1, 'sine'], [2.01, 0.35, 0.6, 'sine'], [3, 0.08, 0.2, 'triangle']].forEach(function (p) {
+        const o = this.osc(p[3], f * p[0], t, p[2] + 0.2);
+        const g = this.gain(0);
+        this.env(g, t, vol * p[1], 0.005, p[2]);
+        o.connect(g); g.connect(this.master);
+      }, this);
+    }
+
+    // lullaby when going to bed: "Twinkle, Twinkle, Little Star" (traditional)
+    lullaby() {
+      if (!this.ready) return;
+      const C5 = 523.25, D5 = 587.33, E5 = 659.25, F5 = 698.46, G5 = 783.99, A5 = 880;
+      const notes = [C5, C5, G5, G5, A5, A5, G5, F5, F5, E5, E5, D5, D5, C5];
+      const beats = [1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 2];
+      let t = this.ctx.currentTime + 0.1;
+      notes.forEach(function (f, i) {
+        this.musicBox(f, t, 0.13);
+        t += beats[i] * 0.3;
+      }, this);
+    }
+
+    // bright chime + birds when waking up in the morning
+    morning() {
+      if (!this.ready) return;
+      const t = this.ctx.currentTime + 0.05;
+      [783.99, 987.77, 1174.66, 1567.98].forEach(function (f, i) { this.musicBox(f, t + i * 0.12, 0.12); }, this);
+      for (let i = 0; i < 4; i++) setTimeout(() => this.bird(), 500 + i * 450 + Math.random() * 200);
+    }
+
+    bird() {
+      const t = this.ctx.currentTime + 0.02;
+      const n = 2 + ((Math.random() * 4) | 0);
+      const base = 2300 + Math.random() * 1800;
+      const up = Math.random() < 0.5;
+      for (let i = 0; i < n; i++) {
+        const t0 = t + i * (0.11 + Math.random() * 0.07);
+        const o = this.osc('sine', base, t0, 0.14);
+        o.frequency.exponentialRampToValueAtTime(base * (up ? 1.45 : 0.7), t0 + 0.09);
+        const g = this.gain(0);
+        this.env(g, t0, 0.018, 0.01, 0.1);
+        o.connect(g); g.connect(this.master);
+      }
+    }
+
+    // big dino footstep: deep thump + earthy crunch (or splash in water)
+    thump(vol, water) {
+      if (!this.ready || vol < 0.01) return;
+      const t = this.ctx.currentTime + 0.005;
+      const o = this.osc('sine', 72, t, 0.5);
+      o.frequency.exponentialRampToValueAtTime(30, t + 0.3);
+      const g = this.gain(0);
+      this.env(g, t, 0.55 * vol, 0.012, 0.42);
+      o.connect(g); g.connect(this.master);
+      const n = this.noiseSrc(t, 0.6);
+      const f = water ? this.filter('bandpass', 1100, 0.6) : this.filter('lowpass', 300, 0.4);
+      const ng = this.gain(0);
+      this.env(ng, t, (water ? 0.3 : 0.2) * vol, water ? 0.03 : 0.01, water ? 0.5 : 0.28);
+      n.connect(f); f.connect(ng); ng.connect(this.master);
+    }
+
+    // friendly, deep "huuuoooh" call
+    roar(pitch, vol) {
+      if (!this.ready) return;
+      pitch = pitch || 1;
+      vol = vol === undefined ? 1 : vol;
+      if (vol < 0.01) return;
+      const ctx = this.ctx, t = ctx.currentTime + 0.01;
+      const dur = 2.0 / Math.sqrt(pitch);
+      const out = this.gain(0);
+      out.gain.setValueAtTime(0.0001, t);
+      out.gain.exponentialRampToValueAtTime(0.5 * vol, t + 0.2);
+      out.gain.setValueAtTime(0.5 * vol, t + dur * 0.55);
+      out.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      const lp = this.filter('lowpass', 220 * pitch, 5);
+      lp.frequency.setValueAtTime(220 * pitch, t);
+      lp.frequency.exponentialRampToValueAtTime(950 * pitch, t + 0.32);
+      lp.frequency.exponentialRampToValueAtTime(300 * pitch, t + dur);
+      lp.connect(out); out.connect(this.master);
+      const lfo = ctx.createOscillator();
+      lfo.frequency.value = 6.5;
+      const base = 92 * pitch;
+      [[1, 0.5, 'sawtooth'], [1.505, 0.22, 'sawtooth'], [0.5, 0.45, 'triangle']].forEach(function (p) {
+        const m = p[0];
+        const o = this.osc(p[2], base * m * 0.85, t, dur + 0.05);
+        o.frequency.linearRampToValueAtTime(base * m * 1.15, t + 0.35);
+        o.frequency.linearRampToValueAtTime(base * m * 0.78, t + dur);
+        const vib = this.gain(base * m * 0.025);
+        lfo.connect(vib); vib.connect(o.frequency);
+        const og = this.gain(p[1]);
+        o.connect(og); og.connect(lp);
+      }, this);
+      lfo.start(t); lfo.stop(t + dur + 0.05);
+      const n = this.noiseSrc(t, dur + 0.05);
+      const bp = this.filter('bandpass', 650 * pitch, 0.8);
+      const ng = this.gain(0);
+      ng.gain.setValueAtTime(0.0001, t);
+      ng.gain.exponentialRampToValueAtTime(0.1 * vol, t + 0.25);
+      ng.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      n.connect(bp); bp.connect(ng); ng.connect(this.master);
+    }
+
+    // sparkly arpeggio when a star is collected
+    chime() {
+      if (!this.ready) return;
+      const t = this.ctx.currentTime + 0.01;
+      [1046.5, 1318.5, 1568, 2093].forEach(function (f, i) {
+        const t0 = t + i * 0.075;
+        const o = this.osc('triangle', f, t0, 0.7);
+        const g = this.gain(0);
+        this.env(g, t0, 0.16, 0.01, 0.55);
+        o.connect(g); g.connect(this.master);
+        const o2 = this.osc('sine', f * 2, t0, 0.5);
+        const g2 = this.gain(0);
+        this.env(g2, t0, 0.05, 0.01, 0.35);
+        o2.connect(g2); g2.connect(this.master);
+      }, this);
+    }
+
+    fanfare() {
+      if (!this.ready) return;
+      const t = this.ctx.currentTime + 0.05;
+      const notes = [523.25, 659.25, 783.99, 1046.5, 783.99, 1046.5];
+      const lens = [0.15, 0.15, 0.15, 0.35, 0.15, 0.6];
+      let tt = t;
+      notes.forEach(function (f, i) {
+        const o = this.osc('square', f, tt, lens[i] + 0.3);
+        const lp = this.filter('lowpass', 2400, 0.7);
+        const g = this.gain(0);
+        this.env(g, tt, 0.07, 0.015, lens[i] + 0.2);
+        o.connect(lp); lp.connect(g); g.connect(this.master);
+        tt += lens[i];
+      }, this);
+    }
+
+    pop(vol) {
+      if (!this.ready) return;
+      const t = this.ctx.currentTime + 0.01;
+      const n = this.noiseSrc(t, 0.8);
+      const f = this.filter('bandpass', 1400 + Math.random() * 1200, 0.9);
+      const g = this.gain(0);
+      this.env(g, t, 0.22 * (vol || 1), 0.005, 0.6);
+      n.connect(f); f.connect(g); g.connect(this.master);
+    }
+
+    // wooden click of the steering wheel
+    tick() {
+      if (!this.ready) return;
+      const t = this.ctx.currentTime + 0.005;
+      const n = this.noiseSrc(t, 0.08);
+      const f = this.filter('bandpass', 1900, 3);
+      const g = this.gain(0);
+      this.env(g, t, 0.12, 0.003, 0.05);
+      n.connect(f); f.connect(g); g.connect(this.master);
+    }
+
+    clunk() {
+      if (!this.ready) return;
+      const t = this.ctx.currentTime + 0.005;
+      const o = this.osc('triangle', 180, t, 0.25);
+      o.frequency.exponentialRampToValueAtTime(90, t + 0.12);
+      const g = this.gain(0);
+      this.env(g, t, 0.25, 0.005, 0.18);
+      o.connect(g); g.connect(this.master);
+      this.tick();
+    }
+
+    // soft footstep of the kid on the wooden deck
+    step() {
+      if (!this.ready) return;
+      const t = this.ctx.currentTime + 0.005;
+      const n = this.noiseSrc(t, 0.1);
+      const f = this.filter('bandpass', 380 + Math.random() * 120, 1.4);
+      const g = this.gain(0);
+      this.env(g, t, 0.09, 0.004, 0.07);
+      n.connect(f); f.connect(g); g.connect(this.master);
+    }
+
+    jump() {
+      if (!this.ready) return;
+      const t = this.ctx.currentTime + 0.005;
+      const o = this.osc('sine', 300, t, 0.25);
+      o.frequency.exponentialRampToValueAtTime(620, t + 0.15);
+      const g = this.gain(0);
+      this.env(g, t, 0.06, 0.01, 0.16);
+      o.connect(g); g.connect(this.master);
+    }
+  }
+
+  G.SoundFX = SoundFX;
+})();

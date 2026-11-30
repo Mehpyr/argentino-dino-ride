@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <title>Argentino – Dino Ride</title>
+  <meta name="theme-color" content="#3d8bd6" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Argentino" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml" />
+  <link rel="icon" href="icons/icon-192.png" sizes="192x192" type="image/png" />
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+  <script>
+    window.__errors = [];
+    window.addEventListener('error', function (e) { window.__errors.push(String(e.message) + ' @ ' + (e.filename || '') + ':' + (e.lineno || '')); });
+  </script>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <div id="app"></div>
+
+  <div id="hud" class="hidden">
+    <div id="stars" class="pill"><span class="star-icon">★</span> <span id="star-count">0</span> / <span id="star-total">10</span></div>
+    <div id="clock" class="pill"><span id="clock-icon">☀️</span> <span id="clock-time">09:30</span></div>
+    <canvas id="minimap" width="340" height="340"></canvas>
+    <div id="buttons">
+      <button class="round" id="btn-view" title="C">🎥</button>
+      <button class="round" id="btn-roar" title="R">📣</button>
+      <button class="round" id="btn-sound" title="M">🔊</button>
+      <button class="round" id="btn-help" title="Esc">⏸</button>
+    </div>
+    <div id="crosshair"></div>
+    <div id="prompt" class="pill hidden"></div>
+    <div id="helm-panel" class="hidden">
+      <div class="steer-box">
+        <div class="lbl" data-i18n="steer"></div>
+        <div class="steer-bar"><div id="steer-knob"></div></div>
+        <div class="keys desktop-only"><span class="key">A</span><span class="key">D</span></div>
+      </div>
+      <div class="speed-box">
+        <div class="lbl" data-i18n="speed"></div>
+        <div class="gears" id="gears"></div>
+        <div class="keys desktop-only"><span class="key">S</span><span class="key">W</span></div>
+      </div>
+    </div>
+    <div id="toast" class="pill"></div>
+  </div>
+
+  <div id="scope-vignette" class="hidden"></div>
+  <div id="sleep" class="hidden"><div class="sleep-box"><div id="sleep-icon">💤</div><div id="sleep-text"></div></div></div>
+
+  <div id="touch" class="hidden">
+    <div id="joy"><div id="joy-knob"></div></div>
+    <div id="tbuttons">
+      <button class="tbtn" id="t-use">🎡</button>
+      <button class="tbtn" id="t-faster">＋</button>
+      <button class="tbtn" id="t-roar">📣</button>
+      <button class="tbtn" id="t-jump">⤒</button>
+      <button class="tbtn" id="t-slower">－</button>
+      <button class="tbtn" id="t-view">🎥</button>
+    </div>
+  </div>
+
+  <div id="overlay">
+    <div class="card">
+      <div class="lang"><button data-lang="en">EN</button><button data-lang="de">DE</button></div>
+      <h1>Argentino</h1>
+      <h2 id="overlay-sub" data-i18n="subtitle"></h2>
+      <p data-i18n="intro"></p>
+      <button id="play" class="play-btn" disabled>…</button>
+      <div class="ctrl-switch">
+        <span class="ctrl-lbl" data-i18n="ctrlLabel"></span>
+        <button data-ctrl="keys">⌨️ <span data-i18n="ctrlKeys"></span></button>
+        <button data-ctrl="touch">👆 <span data-i18n="ctrlTouch"></span></button>
+      </div>
+      <div id="controls"></div>
+    </div>
+  </div>
+
+  <div id="win" class="hidden">
+    <div class="card center">
+      <div class="big">🎉 🦕 ⭐</div>
+      <h2 data-i18n="allFound"></h2>
+      <p data-i18n="allFoundSub"></p>
+      <button class="play-btn" id="btn-keep" data-i18n="keep"></button>
+      <button class="play-btn secondary" id="btn-again" data-i18n="again"></button>
+    </div>
+  </div>
+
+  <script src="js/lib/three.min.js"></script>
+  <script src="js/util.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/world.js"></script>
+  <script src="js/daynight.js"></script>
+  <script src="js/dino-model.js"></script>
+  <script src="js/dino-platform.js"></script>
+  <script src="js/dino.js"></script>
+  <script src="js/player.js"></script>
+  <script src="js/hud.js"></script>
+  <script src="js/main.js"></script>
+  <script>
+    // offline support for the installed app (only over https, e.g. on GitHub Pages)
+    if ('serviceWorker' in navigator && location.protocol === 'https:') {
+      window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });
+    }
+  </script>
+</body>
+</html>

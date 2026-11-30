@@ -1,0 +1,121 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="100%" height="100%">
+  <!-- Argentino – Dino Ride app icon. Full-bleed background; the dino stays inside the maskable safe zone. -->
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3d8bd6"/>
+      <stop offset="0.66" stop-color="#bfe3f2"/>
+    </linearGradient>
+    <radialGradient id="sunGlow">
+      <stop offset="0.45" stop-color="#fff3b0" stop-opacity="0.9"/>
+      <stop offset="1" stop-color="#fff3b0" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="starGlow">
+      <stop offset="0.3" stop-color="#fff7c8" stop-opacity="0.95"/>
+      <stop offset="1" stop-color="#fff7c8" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="512" height="512" fill="url(#sky)"/>
+
+  <!-- sun and cloud -->
+  <circle cx="96" cy="100" r="84" fill="url(#sunGlow)"/>
+  <circle cx="96" cy="100" r="42" fill="#ffe27a"/>
+  <polygon points="398,82 414,66 436,62 452,70 468,60 490,68 498,86" fill="#ffffff" opacity="0.92"/>
+  <polygon points="414,66 436,62 452,70 434,84" fill="#eef6fb" opacity="0.92"/>
+
+  <!-- mountains -->
+  <polygon points="0,322 58,262 104,296 150,226 214,286 266,252 318,300 374,234 440,290 512,228 512,352 0,352" fill="#8ea7c0"/>
+  <polygon points="58,262 104,296 72,320" fill="#7d96b0"/>
+  <polygon points="150,226 214,286 166,312" fill="#7d96b0"/>
+  <polygon points="374,234 440,290 388,316" fill="#7d96b0"/>
+  <polygon points="150,226 164,239 157,237 150,244 144,239 141,240" fill="#f4f7fb"/>
+  <polygon points="374,234 390,248 382,245 375,252 367,246 360,250" fill="#f4f7fb"/>
+
+  <!-- hills and trees -->
+  <polygon points="0,350 92,332 192,346 300,328 410,344 512,326 512,512 0,512" fill="#7cbf52"/>
+  <rect x="37" y="318" width="6" height="22" fill="#6e4626"/>
+  <polygon points="40,282 60,326 20,326" fill="#3f7f3a"/>
+  <polygon points="40,268 55,302 25,302" fill="#4c9142"/>
+  <rect x="471" y="306" width="6" height="22" fill="#6e4626"/>
+  <polygon points="474,270 494,314 454,314" fill="#3f7f3a"/>
+  <polygon points="474,256 489,290 459,290" fill="#4c9142"/>
+  <polygon points="0,404 118,390 250,400 380,386 512,396 512,512 0,512" fill="#5fa83f"/>
+  <polygon points="0,404 118,390 58,470" fill="#58a039"/>
+  <polygon points="250,400 380,386 322,472" fill="#68b247"/>
+  <polygon points="380,386 512,396 470,486" fill="#529a36"/>
+  <ellipse cx="266" cy="389" rx="84" ry="8" fill="#2f5e22" opacity="0.3"/>
+
+  <!-- golden star -->
+  <circle cx="190" cy="178" r="46" fill="url(#starGlow)"/>
+  <polygon points="190,150 197.1,168.3 216.6,169.3 201.4,181.7 206.5,200.7 190,190 173.5,200.7 178.6,181.7 163.4,169.3 182.9,168.3"
+    fill="#ffd23a" stroke="#e0a81e" stroke-width="3" stroke-linejoin="round"/>
+
+  <!-- the dino with its hut -->
+  <g transform="translate(256 270) scale(0.86) translate(-256 -270)">
+    <polygon points="198,336 224,336 228,402 200,404" fill="#7a7268"/>
+    <polygon points="316,334 342,330 348,398 320,400" fill="#7a7268"/>
+
+    <polygon points="190,298 150,312 112,330 78,348 60,358 84,358 122,346 160,334 188,334" fill="#a59a88"/>
+    <polygon points="190,298 150,312 112,330 78,348 60,358 92,344 128,328 164,316 190,312" fill="#80878e"/>
+
+    <polygon points="308,276 330,246 350,210 368,178 384,152 398,140 416,148 404,170 388,206 372,248 356,290 342,300" fill="#a59a88"/>
+    <polygon points="308,276 330,246 350,210 368,178 384,152 398,140 394,158 378,188 362,222 344,256 326,282" fill="#80878e"/>
+    <polygon points="416,148 404,170 388,206 372,248 356,290 348,282 362,244 378,204 394,170 406,150" fill="#d2b58e"/>
+
+    <polygon points="390,138 404,124 424,118 446,124 460,136 456,150 434,156 412,156 396,150" fill="#a59a88"/>
+    <polygon points="390,138 404,124 424,118 446,124 452,130 426,128 404,136" fill="#80878e"/>
+    <polygon points="396,150 414,147 440,146 456,150 434,156 412,156" fill="#d2b58e"/>
+    <path d="M407 126 L411 155" stroke="#7a4724" stroke-width="4" stroke-linecap="round"/>
+    <circle cx="426" cy="136" r="8.5" fill="#ffffff"/>
+    <circle cx="427.5" cy="137" r="5.5" fill="#2a2420"/>
+    <circle cx="429.5" cy="134.5" r="2" fill="#ffffff"/>
+    <circle cx="453" cy="131" r="2" fill="#4a4038"/>
+    <path d="M436 148 Q447 153 456 145" stroke="#5a5048" stroke-width="2.4" fill="none" stroke-linecap="round"/>
+
+    <polygon points="180,296 228,270 290,264 338,280 354,312 336,344 284,358 222,356 182,336" fill="#a59a88"/>
+    <polygon points="180,296 228,270 290,264 338,280 332,298 288,288 230,292 186,312" fill="#80878e"/>
+    <polygon points="230,292 288,288 300,320 240,326" fill="#ada392"/>
+    <polygon points="182,336 222,356 212,330" fill="#978d7d"/>
+    <polygon points="200,346 262,340 322,334 336,344 284,358 222,356" fill="#d2b58e"/>
+
+    <polygon points="258,268 274,266 282,354 266,356" fill="#7a4724"/>
+    <rect x="264" y="316" width="14" height="12" rx="2" fill="none" stroke="#e2b23a" stroke-width="3"/>
+    <rect x="226" y="270" width="5" height="18" fill="#a98444"/>
+    <rect x="300" y="268" width="5" height="16" fill="#a98444"/>
+
+    <rect x="238" y="220" width="54" height="42" fill="#c8a258"/>
+    <path d="M245 226 V262 M252 226 V262 M259 226 V262 M266 226 V262 M273 226 V262 M280 226 V262 M287 226 V262" stroke="#a98444" stroke-width="1.8"/>
+    <path d="M257 262 V242 Q264 234 271 242 V262 Z" fill="#5a3a20"/>
+    <rect x="276" y="238" width="11" height="11" fill="#ffd36b" stroke="#6e4626" stroke-width="2"/>
+    <path d="M281.5 238 V249 M276 243.5 H287" stroke="#6e4626" stroke-width="1.5"/>
+    <polygon points="226,226 304,226 294,196 236,196" fill="#d8ac52"/>
+    <polygon points="236,196 294,196 299,211 231,211" fill="#e2b862"/>
+    <polygon points="226,224 304,224 304,228 300,234 296,228 292,234 288,228 284,234 280,228 276,234 272,228 268,234 264,228 260,234 256,228 252,234 248,228 244,234 240,228 236,234 232,228 228,234 226,228" fill="#b98b3a"/>
+    <rect x="233" y="191" width="64" height="7" rx="3.5" fill="#c89a44"/>
+    <line x1="284" y1="192" x2="284" y2="162" stroke="#6e4626" stroke-width="3" stroke-linecap="round"/>
+    <polygon points="285,162 308,169 285,177" fill="#e34a3a"/>
+
+    <polygon points="204,262 332,256 336,268 206,274" fill="#93633a"/>
+    <polygon points="206,274 336,268 334,274 208,280" fill="#6e4626"/>
+    <rect x="207" y="246" width="3.5" height="16" fill="#a98444"/>
+    <rect x="222" y="245" width="3.5" height="16" fill="#a98444"/>
+    <path d="M205 248 L237 246.5 M205 254.5 L237 253" stroke="#dcbb6c" stroke-width="3" stroke-linecap="round"/>
+
+    <line x1="322" y1="257" x2="322" y2="242" stroke="#6e4626" stroke-width="3.5" stroke-linecap="round"/>
+    <circle cx="322" cy="238" r="9" fill="none" stroke="#6e4626" stroke-width="3"/>
+    <path d="M313 238 H331 M317.5 230.2 L326.5 245.8 M326.5 230.2 L317.5 245.8" stroke="#6e4626" stroke-width="2"/>
+    <path d="M326 236 Q368 204 409 146" stroke="#6a4a2a" stroke-width="2" fill="none"/>
+
+    <polygon points="212,340 246,342 248,404 210,406" fill="#938a7d"/>
+    <polygon points="210,394 248,392 248,404 210,406" fill="#7a7268"/>
+    <polygon points="294,340 328,338 332,402 294,404" fill="#938a7d"/>
+    <polygon points="294,392 331,390 332,402 294,404" fill="#7a7268"/>
+    <g fill="#eee2c6">
+      <rect x="212" y="400" width="9" height="6" rx="2"/>
+      <rect x="224.5" y="400" width="9" height="6" rx="2"/>
+      <rect x="237" y="399.5" width="9" height="6" rx="2"/>
+      <rect x="296" y="398" width="9" height="6" rx="2"/>
+      <rect x="308.5" y="398" width="9" height="6" rx="2"/>
+      <rect x="321" y="397.5" width="9" height="6" rx="2"/>
+    </g>
+  </g>
+</svg>
