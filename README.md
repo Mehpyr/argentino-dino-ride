@@ -21,7 +21,7 @@ It then starts full-screen from its own icon and also works offline.
 | W A S D / arrows | walk on the terrace |
 | Mouse (click to capture) or drag | look around |
 | Shift / Space | run / jump |
-| E | take / let go of the steering wheel, use the telescope, go to bed / get up |
+| E | take / let go of the steering wheel, use the telescope, go to bed / get up, climb the ladder |
 | A / D (at the wheel) | steer |
 | W / S (at the wheel) | faster / slower (Stop · Slow · Walk · Fast) |
 | R | dino call (the mama and baby dino answer) |
@@ -40,6 +40,9 @@ It then starts full-screen from its own icon and also works offline.
 - On the dino: terrace with railing, steering wheel with speed lever and reins to the
   bridle, bamboo hut (door, windows, bed with patchwork blanket and teddy, nightstand,
   treasure chest), telescope, benches and crates.
+- **Rope ladder** on the right side of the terrace (next to the hut, under the little gate with the red
+  arrow): press **E** there to climb down to the ground. The dino stops and waits for you. Walk around,
+  wade through the river (deep water: you swim) and press **E** near the ladder to climb back up.
 
 ## Day and night
 
@@ -59,9 +62,9 @@ It then starts full-screen from its own icon and also works offline.
 | `js/models/treetop-falls.js` | the Treetop Falls island (Meshy AI model, reduced to ~20k triangles and painted) |
 | `js/daynight.js` | day/night cycle: sun, moon, night sky, fireflies, lanterns, sleeping Zzz |
 | `js/dino-model.js` | low-poly dino (body, harness, neck, head, tail, legs) |
-| `js/dino-platform.js` | terrace, hut, props, steering wheel, telescope |
-| `js/dino.js` | dino walking, terrain following, leg IK, reins |
-| `js/player.js` | the kid on the terrace (walking, collisions, wheel/telescope/bed) |
+| `js/dino-platform.js` | terrace, hut, props, steering wheel, telescope, rope ladder |
+| `js/dino.js` | dino walking, terrain following, leg IK, reins, ladder |
+| `js/player.js` | the kid: on the terrace (walking, collisions, wheel/telescope/bed), climbing, on foot in the valley |
 | `js/hud.js` / `js/main.js` | texts (EN/DE), HUD, minimap, touch controls / game loop, input, NPC dinos |
 | `js/audio.js` | all sounds, synthesized with WebAudio |
 | `manifest.webmanifest`, `sw.js`, `icons/` | app install data, offline cache, app icon (`icons/icon.svg` is the source) |
@@ -72,7 +75,7 @@ It then starts full-screen from its own icon and also works offline.
 - Star positions: `G.WORLD.STARS` in `js/world.js` (`TOUR` keeps a tree-free route through them).
 - Island and river: `ISLAND` (position, rotation, size) and `RIVER` (points from the waterfall pool to the pond)
   in `G.WORLD`; the river's water level is calculated from the terrain so it always flows downhill.
-- Dino speeds: `GEARS` in `js/main.js`; terrace/hut/wheel layout: `G.DINO` in `js/dino-model.js`.
+- Dino speeds: `GEARS` in `js/main.js`; terrace/hut/wheel/ladder layout: `G.DINO` in `js/dino-model.js`.
 - Day length: `HOUR_SECONDS` (real seconds per game hour) in `G.DAYNIGHT` in `js/daynight.js`;
   there you also find the start time, nap/wake-up times and the sky colors.
 - URL options: `?lang=de` or `?lang=en`, `?view=orbit`, `?q=low` (no shadows, for slow devices),

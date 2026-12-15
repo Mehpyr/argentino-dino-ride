@@ -13,6 +13,8 @@
     // kid's bed along the right wall of the hut (head at the back); lookYaw: view from the pillow towards the door
     BED: { xMin: 1.12, xMax: 2.12, zMin: -4.45, zMax: -2.55, top: 0.5, pillowZ: -4.05, standX: 0.6, standZ: -3.35, lookYaw: 2.72 },
     NIGHTSTAND: { x: 0.85, z: -4.25 },
+    // rope ladder on the right side, beside the hut: anchor at the deck edge, standX = where you stand on the deck
+    LADDER: { x: -4.28, z: -3.4, standX: -3.65, w: 0.36, rung: 0.3, maxRungs: 46 },
     CY: 6.6,
     NECK_N: 8, NECK_SEG: 1.45,
     TAIL_N: 9, TAIL_SEG: 1.55,

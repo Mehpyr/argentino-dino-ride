@@ -1,11 +1,15 @@
-/* Argentino – Dino Ride · the kid on the terrace: walking, jumping, collisions, wheel & telescope */
+/* Argentino – Dino Ride · the kid: on the terrace (deck space) or on foot in the valley (world space) */
 (function () {
   'use strict';
   const G = window.G;
   const D = G.DINO;
+  const W = G.WORLD;
 
   const EYE = 1.42, LIE_EYE = 0.2, R = 0.28, WALK = 2.8, RUN = 4.6, JUMP_V = 4.8, GRAV = 15;
-  const H = D.HUT, B = D.BED, NS = D.NIGHTSTAND;
+  const H = D.HUT, B = D.BED, NS = D.NIGHTSTAND, LD = D.LADDER;
+  const TREE_R = 0.55; // trunk size for the kid on foot (the dino bumps into the whole crown)
+  const SWIM = 1.0; // water deeper than this: the kid swims (the river is shallow enough to wade through)
+  const KID_BOUND = W.BOUND_R + 12; // on foot you can walk a bit further than the dino, e.g. right up to the waterfall
 
   // collision shapes in deck space (x, z): walls as segments, props as boxes and circles
   const SEGS = [
@@ -104,6 +108,9 @@
   class Player {
     constructor(dino, camera) {
       this.dino = dino;
+      this.world = null; // set by the game (needed on foot)
+      this.dinos = []; // all dinos: their legs are in the way on foot
+      this.legs = [];
       this.rig = new THREE.Group();
       dino.deck.add(this.rig);
       this.camera = camera;
@@ -115,13 +122,21 @@
       this.reset();
     }
     reset() {
+      if (this.rig.parent !== this.dino.deck) this.dino.deck.add(this.rig); // back on the terrace
+      this.rig.rotation.set(0, 0, 0);
+      this.climb = null;
+      this.swim = 0;
+      this.depth = -Infinity;
+      this.splashDist = 0;
+      this.atEdge = false;
+      this.climbPhase = 0;
       this.pos = new THREE.Vector3(0, 0, 1.6);
       this.vel = new THREE.Vector3();
       this.yaw = Math.PI; // looking towards the dino's head
       this.pitch = -0.06;
       this.vy = 0;
       this.onGround = true;
-      this.mode = 'walk'; // walk | helm | scope | sleep
+      this.mode = 'walk'; // walk | helm | scope | sleep (on the terrace) | climb | ground (on foot, world space)
       this.modeT = 0;
       this.nearest = null;
       this.bobPhase = 0;
@@ -140,8 +155,115 @@
       return Math.hypot(p.x - G.clamp(p.x, B.xMin, B.xMax), p.z - G.clamp(p.z, B.zMin, B.zMax)) < 0.8;
     }
 
-    // inp: {mx, my, lookX, lookY, jump, run, interact}; camYawLocal: orbit-camera yaw in deck space
-    update(dt, inp, view, camYawLocal) {
+    // on the ladder or walking around on the ground: position and yaw are in world space then
+    get offDino() { return this.mode === 'ground' || this.mode === 'climb'; }
+    worldPos(out) {
+      out.copy(this.pos);
+      return this.offDino ? out : this.dino.deck.localToWorld(out);
+    }
+
+    // world-space way points: top of the ladder (holding on below the deck edge), bottom, a step away on the ground
+    ladderPath() {
+      const d = this.dino, out = d.ladderOut;
+      const P = this.path || (this.path = { deck: new THREE.Vector3(), top: new THREE.Vector3(), bot: new THREE.Vector3(), ground: new THREE.Vector3() });
+      P.deck.set(LD.standX, 0, LD.z);
+      d.deck.localToWorld(P.deck);
+      P.top.copy(d.ladderTop).addScaledVector(out, 0.32);
+      P.top.y -= 0.95;
+      P.bot.copy(P.top);
+      P.bot.y = Math.min(P.top.y, this.standY(P.bot.x, P.bot.z));
+      P.ground.copy(P.bot).addScaledVector(out, 0.6);
+      P.ground.y = this.standY(P.ground.x, P.ground.z);
+      return P;
+    }
+    // where the kid's feet are when standing at (x, z): on the ground, or swimming in deep water
+    standY(x, z) {
+      const g = this.world.heightAt(x, z), lvl = this.world.waterLevelAt(x, z);
+      return lvl - g > SWIM ? lvl - SWIM : g;
+    }
+    // dir -1: climb down from the terrace, +1: climb up from the ground
+    startClimb(dir) {
+      const from = this.worldPos(new THREE.Vector3());
+      // climbing down: remember the start on the deck, the dino may still be slowing down
+      const fromDeck = this.offDino ? null : this.pos.clone();
+      if (!this.offDino) {
+        this.world.scene.attach(this.rig);
+        this.yaw += this.dino.heading; // deck yaw -> world yaw
+      }
+      this.rig.rotation.set(0, 0, 0);
+      this.pos.copy(from);
+      this.vel.set(0, 0, 0);
+      this.vy = 0;
+      this.mode = 'climb';
+      this.modeT = 0;
+      this.climb = { dir, seg: 0, t: 0, from, fromDeck, rung: 0 };
+      this.events.push(dir < 0 ? 'climb-down' : 'climb-up');
+    }
+    // the three parts of the way: 0 = to the ladder, 1 = along the ladder, 2 = off the ladder
+    climbEnds(P, seg) {
+      const c = this.climb;
+      if (c.fromDeck) this.dino.deck.localToWorld(c.from.copy(c.fromDeck));
+      if (c.dir < 0) return seg === 0 ? [c.from, P.top] : seg === 1 ? [P.top, P.bot] : [P.bot, P.ground];
+      return seg === 0 ? [c.from, P.bot] : seg === 1 ? [P.bot, P.top] : [P.top, P.deck];
+    }
+    updateClimb(dt, view) {
+      const c = this.climb, P = this.ladderPath(), down = c.dir < 0;
+      const overEdge = (down && c.seg === 0) || (!down && c.seg === 2);
+      let ends = this.climbEnds(P, c.seg);
+      const len = Math.max(0.15, ends[0].distanceTo(ends[1])), speed = c.seg === 1 ? 2.6 : overEdge ? 1.1 : 1.6;
+      c.t += (dt * speed) / len;
+      if (c.seg === 1) {
+        this.climbPhase += (dt * speed * Math.PI) / LD.rung;
+        c.rung += dt * speed;
+        if (c.rung > LD.rung * 2) { c.rung = 0; this.events.push('rung'); }
+      }
+      if (c.t >= 1) {
+        if (c.seg < 2) {
+          c.seg++;
+          c.t = 0;
+          ends = this.climbEnds(P, c.seg);
+        } else {
+          this.finishClimb(P);
+          return;
+        }
+      }
+      this.pos.lerpVectors(ends[0], ends[1], c.t);
+      if ((down && c.seg === 0) || (!down && c.seg === 2)) this.pos.y += Math.sin(c.t * Math.PI) * 0.3; // a little hop over the edge
+      // turn to face the ladder (towards the dino's side); in first person only at the start, then look around freely
+      const face = this.dino.heading - Math.PI / 2;
+      if (view !== 'fp' || this.modeT < 0.7) {
+        this.yaw = G.dampAngle(this.yaw, face, view === 'fp' ? 6 : 8, dt);
+        if (view === 'fp') this.pitch = G.damp(this.pitch, down ? -0.5 : 0.35, 4, dt);
+      }
+      this.onGround = false;
+    }
+    finishClimb(P) {
+      const down = this.climb.dir < 0;
+      this.climb = null;
+      this.modeT = 0;
+      this.onGround = true;
+      if (down) {
+        this.mode = 'ground';
+        this.pos.copy(P.ground);
+        this.events.push('off-ladder');
+      } else {
+        this.dino.deck.add(this.rig); // back onto the terrace (deck space)
+        this.rig.rotation.set(0, 0, 0);
+        this.mode = 'walk';
+        this.pos.set(LD.standX, 0, LD.z);
+        this.yaw -= this.dino.heading; // world yaw -> deck yaw
+        this.events.push('on-deck');
+      }
+    }
+    // ground under the kid, or the water surface minus SWIM in deep water (swimming)
+    floorY() {
+      const w = this.world, g = w.heightAt(this.pos.x, this.pos.z), lvl = w.waterLevelAt(this.pos.x, this.pos.z);
+      this.depth = lvl - g;
+      return this.depth > SWIM ? lvl - SWIM : g;
+    }
+
+    // inp: {mx, my, lookX, lookY, jump, run, interact}; camYaw: orbit-camera yaw (deck space on the terrace, world space on foot)
+    update(dt, inp, view, camYaw) {
       this.events.length = 0;
       if (view === 'fp') {
         const sens = this.mode === 'scope' ? 0.3 : 1;
@@ -156,13 +278,21 @@
         if (dh < 1.5 && dh <= ds) this.nearest = 'helm';
         else if (ds < 1.1) this.nearest = 'scope';
         else if (this.nearBed()) this.nearest = 'bed';
-        if (inp.interact && this.nearest) {
+        else if (Math.hypot(this.pos.x - LD.standX, this.pos.z - LD.z) < 0.95) this.nearest = 'ladderDown';
+        if (inp.interact && this.nearest === 'ladderDown') this.startClimb(-1);
+        else if (inp.interact && this.nearest) {
           this.mode = this.nearest === 'bed' ? 'sleep' : this.nearest;
           this.modeT = 0;
           this.canGetUp = false;
           this.rising = false;
           this.events.push('enter-' + this.nearest);
         }
+      } else if (this.mode === 'ground') {
+        const P = this.ladderPath();
+        if (Math.hypot(this.pos.x - P.bot.x, this.pos.z - P.bot.z) < 2.2) this.nearest = 'ladderUp';
+        if (inp.interact && this.nearest) this.startClimb(1);
+      } else if (this.mode === 'climb') {
+        // climbing goes by itself
       } else if (this.mode === 'sleep') {
         if (this.canGetUp && !this.rising && (inp.interact || inp.jump || Math.abs(inp.mx) + Math.abs(inp.my) > 0.5)) {
           this.rising = true;
@@ -174,23 +304,38 @@
         this.mode = 'walk';
       }
 
-      if (this.mode === 'walk') {
-        const yawRef = view === 'fp' ? this.yaw : camYawLocal;
+      if (this.mode === 'walk' || this.mode === 'ground') {
+        const onFoot = this.mode === 'ground';
+        const yawRef = view === 'fp' ? this.yaw : camYaw;
         const fx = -Math.sin(yawRef), fz = -Math.cos(yawRef);
         let wx = fx * inp.my - fz * inp.mx, wz = fz * inp.my + fx * inp.mx;
         const len = Math.hypot(wx, wz);
         if (len > 1) { wx /= len; wz /= len; }
-        const sp = inp.run ? RUN : WALK;
+        // wading slows you down, in deep water you swim
+        const water = onFoot ? (this.depth > 0.5 ? 0.55 : this.depth > 0.15 ? 0.8 : 1) : 1;
+        const sp = (inp.run ? RUN : WALK) * water;
         this.vel.x = G.damp(this.vel.x, wx * sp, 12, dt);
         this.vel.z = G.damp(this.vel.z, wz * sp, 12, dt);
         this.pos.x += this.vel.x * dt;
         this.pos.z += this.vel.z * dt;
-        if (inp.jump && this.onGround) {
+        if (inp.jump && this.onGround && !(onFoot && this.depth > 0.6)) {
           this.vy = JUMP_V;
           this.onGround = false;
           this.events.push('jump');
         }
         if (view !== 'fp' && len > 0.1) this.yaw = G.dampAngle(this.yaw, Math.atan2(-wx, -wz), 10, dt);
+        if (onFoot) {
+          this.modeT += dt;
+          this.swim = G.damp(this.swim, this.depth > SWIM ? 1 : 0, 5, dt);
+          const spd = Math.hypot(this.vel.x, this.vel.z);
+          if (this.depth > 0.15 && spd > 0.3) {
+            this.splashDist += spd * dt;
+            if (this.splashDist > 0.9) { this.splashDist = 0; this.events.push('splash'); }
+          }
+        }
+      } else if (this.mode === 'climb') {
+        this.modeT += dt;
+        this.updateClimb(dt, view);
       } else if (this.mode === 'sleep') {
         this.vel.set(0, 0, 0);
         this.vy = 0;
@@ -227,7 +372,21 @@
         }
       }
 
-      if (this.mode !== 'sleep') {
+      if (this.mode === 'ground') {
+        this.collideWorld();
+        const floor = this.floorY();
+        this.vy -= GRAV * dt;
+        this.pos.y += this.vy * dt;
+        if (this.pos.y <= floor) {
+          if (!this.onGround) this.events.push('land');
+          this.pos.y = floor;
+          this.vy = 0;
+          this.onGround = true;
+        } else if (this.onGround && this.vy <= 0 && this.pos.y - floor < 0.45) {
+          this.pos.y = floor; // walking downhill: stay on the ground
+          this.vy = 0;
+        } else this.onGround = false;
+      } else if (this.mode !== 'sleep' && this.mode !== 'climb') {
         this.vy -= GRAV * dt;
         this.pos.y += this.vy * dt;
         if (this.pos.y <= 0) {
@@ -245,7 +404,7 @@
       this.stepDist += spd * dt;
       if (this.onGround && this.stepDist > 0.8) {
         this.stepDist = 0;
-        this.events.push('step');
+        if (!(this.mode === 'ground' && this.depth > 0.15)) this.events.push('step'); // in water: splashes instead
       }
       this.shake = Math.max(0, this.shake - dt * 0.4);
       this.rig.position.copy(this.pos);
@@ -274,6 +433,26 @@
         p.z = G.clamp(p.z, D.DECK.zMin + 0.22 + R, D.DECK.zMax - 0.22 - R);
       }
     }
+    // on foot: tree trunks, boulders, the island, dino legs (you can walk under a dino's belly) and the valley's edge
+    collideWorld() {
+      const p = this.pos, obs = this.world.obstacles, legs = this.legs;
+      legs.length = 0;
+      for (const d of this.dinos) d.legCircles(legs);
+      this.atEdge = false;
+      for (let it = 0; it < 2; it++) {
+        for (let k = 0; k < obs.length; k++) {
+          const o = obs[k], r = (o.kind === 'tree' ? TREE_R : o.r) + R;
+          if (Math.abs(p.x - o.x) < r && Math.abs(p.z - o.z) < r) pushCircle(p, o.x, o.z, r);
+        }
+        for (const c of legs) pushCircle(p, c.x, c.z, c.r + R);
+        const rr = Math.hypot(p.x, p.z);
+        if (rr > KID_BOUND) {
+          p.x *= KID_BOUND / rr;
+          p.z *= KID_BOUND / rr;
+          this.atEdge = true;
+        }
+      }
+    }
 
     animateAvatar(dt) {
       const u = this.avatar.userData, lie = this.lie, turn = this.yaw + Math.PI;
@@ -281,12 +460,22 @@
       this.avatar.rotation.set((-Math.PI / 2) * lie, turn + G.angleDiff(turn, 0) * lie, 0);
       this.avatar.position.set(0, 0.18 * lie, 1.45 * lie);
       const sw = Math.sin(this.bobPhase) * 0.7 * Math.min(1, this.moveAmt);
-      u.legL.rotation.x = sw;
-      u.legR.rotation.x = -sw;
+      let lL = sw, lR = -sw;
       let aL = -sw * 0.8, aR = sw * 0.8;
       if (this.mode === 'helm') aL = aR = -1.0;
       else if (this.mode === 'scope') aL = aR = -1.1;
       if (!this.onGround) aL = aR = -2.6;
+      if (this.mode === 'climb') { // hand over hand, foot after foot
+        const c = Math.sin(this.climbPhase);
+        aL = -2.75 + c * 0.4; aR = -2.75 - c * 0.4;
+        lL = -0.55 + c * 0.45; lR = -0.55 - c * 0.45;
+      } else if (this.mode === 'ground' && this.swim > 0.5) { // swimming: paddle
+        const c = Math.sin(this.modeT * 6);
+        aL = -1.6 + c * 1.0; aR = -1.6 - c * 1.0;
+        lL = c * 0.5; lR = -c * 0.5;
+      }
+      u.legL.rotation.x = G.damp(u.legL.rotation.x, lL, 16, dt);
+      u.legR.rotation.x = G.damp(u.legR.rotation.x, lR, 16, dt);
       u.armL.rotation.x = G.damp(u.armL.rotation.x, aL, 12, dt);
       u.armR.rotation.x = G.damp(u.armR.rotation.x, aR, 12, dt);
       u.head.rotation.x = -this.pitch * 0.5;

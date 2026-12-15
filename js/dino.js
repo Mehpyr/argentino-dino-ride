@@ -42,6 +42,8 @@
       this.noise = G.makeNoise2D(seedCounter++ * 31);
       this.headW = new THREE.Vector3();
       this.neckW = new THREE.Vector3();
+      this.ladderTop = new THREE.Vector3(); // world position of the rope ladder's top (deck edge)
+      this.ladderOut = new THREE.Vector3(); // world direction away from the dino's side (the climbing side)
       this.res = [0, 0];
       this.colliders = [[0, 0, 3.3], [0, 4.4, 2.7], [0, -4.6, 2.7]];
       this.obstacles = [
@@ -53,6 +55,34 @@
     addTo(scene) {
       scene.add(this.root);
       if (this.reins) scene.add(this.reins);
+      if (this.ladder) scene.add(this.ladder.group);
+    }
+    // the rope ladder hangs straight down from the deck edge and always reaches the ground
+    updateLadder(dt, world) {
+      const L = this.ladder, LD = D.LADDER, a = this.ladderTop;
+      a.set(LD.x, 0.02, LD.z);
+      this.deck.localToWorld(a);
+      this.ladderOut.set(-this.ch, 0, this.sh);
+      L.sway = G.damp(L.sway, G.clamp(Math.abs(this.speed) * 0.045, 0, 0.28), 3, dt); // trails a little behind when walking
+      const ground = world.heightAt(a.x + this.ladderOut.x * 0.1, a.z + this.ladderOut.z * 0.1);
+      L.len = G.clamp((a.y - ground) / Math.cos(L.sway), 1.5, LD.maxRungs * LD.rung + 0.3);
+      L.group.position.copy(a);
+      L.group.rotation.set(L.sway * Math.sign(this.speed || 1), this.heading, 0, 'YXZ');
+      L.ropes.scale.y = L.len;
+      L.rungs.geometry.setDrawRange(0, G.clamp(Math.floor((L.len - 0.35) / LD.rung) + 1, 0, LD.maxRungs) * L.per);
+    }
+    // leg columns as circles on the ground (for the kid walking around on foot); small dinos also block with their belly
+    legCircles(out) {
+      const tmp = [0, 0];
+      for (const L of this.legs) {
+        this.toWorld(L.x, L.z, tmp);
+        out.push({ x: tmp[0], z: tmp[1], r: L.rTop * 0.85 * this.s });
+      }
+      if (this.s < 0.55) for (const C of this.colliders) {
+        this.toWorld(C[0], C[1], tmp);
+        out.push({ x: tmp[0], z: tmp[1], r: C[2] * 0.85 * this.s });
+      }
+      return out;
     }
     place(x, z, heading) {
       this.x = x; this.z = z; this.heading = heading;
@@ -115,6 +145,7 @@
       this.animate(dt, t);
       this.root.updateMatrixWorld(true);
       if (this.reins) this.updateReins();
+      if (this.ladder) this.updateLadder(dt, world);
       this.head.getWorldPosition(this.headW);
       this.neck[4].getWorldPosition(this.neckW);
       this.obstacles[0].x = this.x;
@@ -149,6 +180,7 @@
           for (let k = 0; k < obstacles.length; k++) {
             const o = obstacles[k];
             if (o.owner === this) continue;
+            if (o.kind === 'kid' && Math.abs(this.speed) < 0.3) continue; // a kid can't push a standing dino
             const orad = tall ? o.rh : o.r;
             if (!orad) continue;
             const dx = cx - o.x, dz = cz - o.z, rr = cr + orad;

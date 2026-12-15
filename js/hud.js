@@ -26,16 +26,20 @@
       goodNight: 'Good night!', napTime: 'Time for a little nap…', goodMorning: 'Good morning!', nightNow: 'Look, it is night now!',
       duskHint: 'It is getting dark – you can go to bed in the hut! 🛏️',
       fallsFound: 'Splash! You found the Treetop Falls! 🌊',
+      climbDown: 'climb down the ladder', climbUp: 'climb up the ladder',
+      groundHint: 'You are on the ground! Explore – the ladder takes you back up. 🪜',
+      edgeFoot: 'That is far enough – the mountains are too steep!',
+      viewFoot: 'View: watch the kid', viewEyes: 'View: through your eyes',
       credits: 'Treetop Falls island: 3D model made with Meshy AI (meshy.ai)',
       viewFp: 'View: on the terrace', viewOrbit: 'View: watch the dino',
       soundOn: 'Sound on', soundOff: 'Sound off',
       controls: [
         ['W A S D', 'walk'], ['Mouse', 'look around'], ['Shift', 'run'], ['Space', 'jump'],
-        ['E', 'wheel / telescope / bed'], ['A / D', 'steer (at the wheel)'], ['W / S', 'faster / slower (at the wheel)'],
+        ['E', 'wheel / telescope / bed / ladder'], ['A / D', 'steer (at the wheel)'], ['W / S', 'faster / slower (at the wheel)'],
         ['R', 'dino call'], ['C', 'change view'], ['M', 'sound on / off'], ['Esc', 'pause'],
       ],
       touchControls: [
-        ['Stick', 'walk – steer at the wheel'], ['Swipe', 'look around'], ['🎡', 'wheel / telescope / bed'],
+        ['Stick', 'walk – steer at the wheel'], ['Swipe', 'look around'], ['🎡', 'wheel / telescope / bed / ladder'],
         ['＋ －', 'faster / slower'], ['⤒', 'jump'], ['📣', 'dino call'], ['🎥', 'change view'],
       ],
     },
@@ -60,16 +64,20 @@
       goodNight: 'Gute Nacht!', napTime: 'Zeit für ein kleines Nickerchen…', goodMorning: 'Guten Morgen!', nightNow: 'Schau, jetzt ist es Nacht!',
       duskHint: 'Es wird dunkel – im Häuschen kannst du ins Bett gehen! 🛏️',
       fallsFound: 'Platsch! Du hast den Baumhaus-Wasserfall gefunden! 🌊',
+      climbDown: 'die Leiter hinunterklettern', climbUp: 'die Leiter hinaufklettern',
+      groundHint: 'Du bist unten am Boden! Schau dich um – die Leiter bringt dich wieder hoch. 🪜',
+      edgeFoot: 'Weiter geht es nicht – die Berge sind zu steil!',
+      viewFoot: 'Ansicht: Kind von außen', viewEyes: 'Ansicht: mit deinen Augen',
       credits: 'Baumhaus-Insel: 3D-Modell erstellt mit Meshy AI (meshy.ai)',
       viewFp: 'Ansicht: auf der Terrasse', viewOrbit: 'Ansicht: Dino von außen',
       soundOn: 'Ton an', soundOff: 'Ton aus',
       controls: [
         ['W A S D', 'laufen'], ['Maus', 'umschauen'], ['Shift', 'rennen'], ['Leertaste', 'springen'],
-        ['E', 'Steuerrad / Fernrohr / Bett'], ['A / D', 'lenken (am Steuerrad)'], ['W / S', 'schneller / langsamer (am Steuerrad)'],
+        ['E', 'Steuerrad / Fernrohr / Bett / Leiter'], ['A / D', 'lenken (am Steuerrad)'], ['W / S', 'schneller / langsamer (am Steuerrad)'],
         ['R', 'Dino-Ruf'], ['C', 'Ansicht wechseln'], ['M', 'Ton an / aus'], ['Esc', 'Pause'],
       ],
       touchControls: [
-        ['Stick', 'laufen – am Steuerrad lenken'], ['Wischen', 'umschauen'], ['🎡', 'Steuerrad / Fernrohr / Bett'],
+        ['Stick', 'laufen – am Steuerrad lenken'], ['Wischen', 'umschauen'], ['🎡', 'Steuerrad / Fernrohr / Bett / Leiter'],
         ['＋ －', 'schneller / langsamer'], ['⤒', 'springen'], ['📣', 'Dino-Ruf'], ['🎥', 'Ansicht wechseln'],
       ],
     },
@@ -209,9 +217,9 @@
         if (this.toastT <= 0) $('toast').classList.remove('show');
       }
       const key = this.isTouch ? '<span class="key">🎡</span>' : '<span class="key">E</span>';
-      const use = { helm: 'takeWheel', scope: 'useScope', bed: 'goToBed' };
+      const use = { helm: 'takeWheel', scope: 'useScope', bed: 'goToBed', ladderDown: 'climbDown', ladderUp: 'climbUp' };
       let html = '';
-      if (s.mode === 'walk' && s.nearest) html = key + ' ' + this.t(use[s.nearest]);
+      if ((s.mode === 'walk' || s.mode === 'ground') && s.nearest) html = key + ' ' + this.t(use[s.nearest]);
       else if (s.mode === 'helm') html = key + ' ' + this.t('leaveWheel');
       else if (s.mode === 'scope') html = key + ' ' + this.t('leaveScope');
       else if (s.mode === 'sleep' && s.canGetUp) html = key + ' ' + this.t('getUp');
@@ -227,13 +235,13 @@
       }
       $('crosshair').classList.toggle('hidden', s.view !== 'fp' || s.mode === 'scope' || s.mode === 'sleep');
       $('scope-vignette').classList.toggle('hidden', s.mode !== 'scope' || s.view !== 'fp');
-      $('t-use').classList.toggle('glow', (s.mode === 'walk' && !!s.nearest) || (s.mode === 'sleep' && !!s.canGetUp));
+      $('t-use').classList.toggle('glow', ((s.mode === 'walk' || s.mode === 'ground') && !!s.nearest) || (s.mode === 'sleep' && !!s.canGetUp));
     }
 
-    // heading-up minimap: the map turns, the dino arrow always points up
-    drawMinimap(world, dino, others, bg, range) {
-      const ctx = this.mapCtx, S = ctx.canvas.width, R = S / 2, VIEW = 85, ppm = (R - 4) / VIEW;
-      const k = ppm / (bg.width / (range * 2)), rot = dino.heading + Math.PI;
+    // heading-up minimap around the focus (the dino, or the kid on foot); the arrow always points up
+    drawMinimap(world, focus, others, bg, range, home) {
+      const ctx = this.mapCtx, S = ctx.canvas.width, R = S / 2, VIEW = focus.kid ? 60 : 85, ppm = (R - 4) / VIEW;
+      const k = ppm / (bg.width / (range * 2)), rot = focus.heading + Math.PI;
       ctx.clearRect(0, 0, S, S);
       ctx.save();
       ctx.beginPath();
@@ -243,20 +251,32 @@
       ctx.fillRect(0, 0, S, S);
       ctx.translate(R, R);
       ctx.rotate(rot);
-      const u = (dino.x / (range * 2) + 0.5) * bg.width, v = (dino.z / (range * 2) + 0.5) * bg.height;
+      const u = (focus.x / (range * 2) + 0.5) * bg.width, v = (focus.z / (range * 2) + 0.5) * bg.height;
       ctx.drawImage(bg, -u * k, -v * k, bg.width * k, bg.height * k);
       for (const o of others) {
         ctx.beginPath();
-        ctx.arc((o.x - dino.x) * ppm, (o.z - dino.z) * ppm, 5 + 6 * o.s, 0, Math.PI * 2);
+        ctx.arc((o.x - focus.x) * ppm, (o.z - focus.z) * ppm, 5 + 6 * o.s, 0, Math.PI * 2);
         ctx.fillStyle = '#d9c79a';
         ctx.fill();
         ctx.lineWidth = 3;
         ctx.strokeStyle = 'rgba(60,50,30,0.8)';
         ctx.stroke();
       }
+      if (home) { // your own dino, while you walk around on foot (stays on the map edge when far away)
+        let dx = (home.x - focus.x) * ppm, dz = (home.z - focus.z) * ppm;
+        const len = Math.hypot(dx, dz), lim = R - 16;
+        if (len > lim) { dx *= lim / len; dz *= lim / len; }
+        ctx.beginPath();
+        ctx.arc(dx, dz, 12, 0, Math.PI * 2);
+        ctx.fillStyle = '#ff9f43';
+        ctx.fill();
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = '#fff';
+        ctx.stroke();
+      }
       for (const st of world.stars) {
         if (st.collected) continue;
-        let dx = (st.x - dino.x) * ppm, dz = (st.z - dino.z) * ppm;
+        let dx = (st.x - focus.x) * ppm, dz = (st.z - focus.z) * ppm;
         const len = Math.hypot(dx, dz), lim = R - 16;
         let size = 14;
         if (len > lim) { dx *= lim / len; dz *= lim / len; size = 10; }
@@ -265,10 +285,11 @@
       ctx.restore();
       ctx.save();
       ctx.translate(R, R);
+      if (focus.kid) ctx.scale(0.75, 0.75); // on foot: a smaller arrow for the kid
       ctx.beginPath();
       ctx.moveTo(0, -17); ctx.lineTo(12, 13); ctx.lineTo(0, 6); ctx.lineTo(-12, 13);
       ctx.closePath();
-      ctx.fillStyle = '#ff5a3c';
+      ctx.fillStyle = focus.kid ? '#3b8de0' : '#ff5a3c';
       ctx.fill();
       ctx.lineWidth = 3;
       ctx.strokeStyle = '#fff';

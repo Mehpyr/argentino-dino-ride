@@ -342,6 +342,17 @@
       n.connect(f); f.connect(g); g.connect(this.master);
     }
 
+    // the kid wading through water
+    splash() {
+      if (!this.ready) return;
+      const t = this.ctx.currentTime + 0.005;
+      const n = this.noiseSrc(t, 0.4);
+      const f = this.filter('bandpass', 1200 + Math.random() * 500, 0.9);
+      const g = this.gain(0);
+      this.env(g, t, 0.13, 0.015, 0.26);
+      n.connect(f); f.connect(g); g.connect(this.master);
+    }
+
     jump() {
       if (!this.ready) return;
       const t = this.ctx.currentTime + 0.005;

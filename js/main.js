@@ -50,7 +50,11 @@
   let state = 'loading'; // loading | start | play | pause | win
   let view = params.get('view') === 'orbit' ? 'orbit' : 'fp';
   let gear = 0, collected = 0, time = 0;
-  let orbitYaw = 0.7, orbitPitch = 0.42, orbitDist = 46, orbitCur = 46;
+  let orbitYaw = 0.7, orbitPitch = 0.42, orbitDist = 46, orbitCur = 46, footDist = 9;
+  const camTarget = new THREE.Vector3(), focusPos = new THREE.Vector3(), actionPos = new THREE.Vector3();
+  const kidObs = { x: 0, z: 0, r: 0, rh: 0, kind: 'kid' }; // the kid on foot, for the wild dinos
+  const mapFocus = { x: 0, z: 0, heading: 0, kid: true };
+  let camTargetInit = false, wasOffDino = false;
   let lastTick = 0, edgeToastT = 0, roarCD = 0, fireT = 0, fireNext = 0, mapT = 0, blockedT = 0, lastX = 0, lastZ = 0;
   const timers = [];
   const after = (sec, fn) => timers.push({ t: sec, fn });
@@ -95,7 +99,11 @@
   window.addEventListener('mousemove', (e) => {
     if (state === 'play' && !hud.isTouch && (isLocked() || dragging)) { mouseDX += e.movementX || 0; mouseDY += e.movementY || 0; }
   });
-  canvas.addEventListener('wheel', (e) => { orbitDist = G.clamp(orbitDist * (1 + e.deltaY * 0.001), 18, 110); }, { passive: true });
+  canvas.addEventListener('wheel', (e) => {
+    const k = 1 + e.deltaY * 0.001;
+    if (player && player.offDino) footDist = G.clamp(footDist * k, 3.5, 40);
+    else orbitDist = G.clamp(orbitDist * k, 18, 110);
+  }, { passive: true });
   // auto-detect tablets, unless controls were picked in the menu
   window.addEventListener('touchstart', () => { if (!hud.isTouch && !hud.userChoice) hud.setTouch(true); }, { passive: true });
   hud.onControls = () => {
@@ -231,7 +239,7 @@
   function toggleView() {
     view = view === 'fp' ? 'orbit' : 'fp';
     if (view === 'orbit') { orbitYaw = 0.7; orbitPitch = 0.42; }
-    hud.toast(hud.t(view === 'fp' ? 'viewFp' : 'viewOrbit'), 1.6);
+    hud.toast(hud.t(view === 'fp' ? (player.offDino ? 'viewEyes' : 'viewFp') : player.offDino ? 'viewFoot' : 'viewOrbit'), 1.6);
   }
   function toggleMute() {
     sfx.setMuted(!sfx.muted);
@@ -254,7 +262,14 @@
           (0.45 + Math.random() * 0.45) * d.s, (Math.random() - 0.5) * 2, 0.9, (Math.random() - 0.5) * 2, 0.9);
       }
     }
-    if (d === dino && view === 'fp') player.shake = Math.max(player.shake, 0.03);
+    if (view === 'fp') {
+      if (!player.offDino) { if (d === dino) player.shake = Math.max(player.shake, 0.03); }
+      else { // on foot, the ground shakes when a dino walks by
+        player.worldPos(tmpV);
+        const k = 1 - Math.hypot(tmpV.x - wx, tmpV.z - wz) / 22;
+        if (k > 0) player.shake = Math.max(player.shake, 0.045 * k * d.s);
+      }
+    }
   }
 
   function checkStars() {
@@ -325,6 +340,8 @@
     mama.place(W.NPC_HOME.x, W.NPC_HOME.z, 0.8);
     baby.place(W.NPC_HOME.x + 8, W.NPC_HOME.z - 7, 0.8);
     player.reset();
+    camTargetInit = false;
+    wasOffDino = false;
     dino.ctl.steer = 0;
     setGear(0, true);
     world.resetStars();
@@ -381,29 +398,37 @@
       orbitYaw -= inp.lookX;
       orbitPitch = G.clamp(orbitPitch + inp.lookY, 0.04, 1.3);
     }
-    target.set(dino.x, dino.groundY + 9.5, dino.z);
+    // follow the dino, or the kid while climbing / walking around on foot
+    const foot = !auto && player.offDino;
+    if (foot) { player.worldPos(focusPos); focusPos.y += 1.2; }
+    else focusPos.set(dino.x, dino.groundY + 9.5, dino.z);
+    if (!camTargetInit) { camTarget.copy(focusPos); camTargetInit = true; }
+    camTarget.lerp(focusPos, 1 - Math.exp(-(foot !== wasOffDino ? 3 : 14) * dt));
+    if (camTarget.distanceTo(focusPos) < 0.5) wasOffDino = foot;
+    target.copy(camTarget);
     const az = dino.heading + Math.PI + orbitYaw, cp = Math.cos(orbitPitch), sp = Math.sin(orbitPitch);
-    const vx = Math.sin(az) * cp, vz = Math.cos(az) * cp, want = auto ? 44 : orbitDist;
+    const vx = Math.sin(az) * cp, vz = Math.cos(az) * cp, want = auto ? 44 : foot ? footDist : orbitDist;
     // move the camera in front of tall trees that would hide the dino
     let dist = want;
     for (const o of world.obstacles) {
       if (o.kind !== 'tree') continue;
       const ox = o.x - target.x, oz = o.z - target.z;
       const s = (ox * vx + oz * vz) / (cp * cp + 1e-6);
-      if (s < 8 || s > want + 4) continue;
+      if (s < (foot ? 1.5 : 8) || s > want + 4) continue;
       const px = ox - vx * s, pz = oz - vz * s;
-      if (px * px + pz * pz > 22 || target.y + sp * s > o.y + o.h + 1) continue;
-      dist = Math.min(dist, s - 5);
+      if (px * px + pz * pz > (foot ? 6 : 22) || target.y + sp * s > o.y + o.h + 1) continue;
+      dist = Math.min(dist, s - (foot ? 1.2 : 5));
     }
-    orbitCur = G.damp(orbitCur, Math.max(dist, 14), dist < orbitCur ? 12 : 3, dt);
+    orbitCur = G.damp(orbitCur, Math.max(dist, foot ? 2.5 : 14), foot !== wasOffDino ? 2.5 : dist < orbitCur ? 12 : 3, dt);
     orbitCam.position.set(target.x + vx * orbitCur, target.y + sp * orbitCur, target.z + vz * orbitCur);
     const gh = world.heightAt(orbitCam.position.x, orbitCam.position.z) + 2;
     if (orbitCam.position.y < gh) orbitCam.position.y = gh;
     orbitCam.lookAt(target);
   }
-  // orbit camera's forward direction as a yaw angle on the deck (so WASD walks "away from the camera")
-  function camYawLocal() {
+  // orbit camera's forward direction as a yaw angle: in deck space on the terrace (so WASD walks "away from the camera"), world space on foot
+  function camYaw() {
     const fx = target.x - orbitCam.position.x, fz = target.z - orbitCam.position.z, h = dino.heading;
+    if (player.offDino) return Math.atan2(-fx, -fz);
     return Math.atan2(-(fx * Math.cos(h) - fz * Math.sin(h)), -(fx * Math.sin(h) + fz * Math.cos(h)));
   }
   function onResize() {
@@ -442,6 +467,9 @@
     if (Math.abs(wa - lastTick) > 0.32) { lastTick = wa; sfx.tick(); }
 
     for (const a of ai) a.update(dt);
+    // wild dinos walk around the kid on foot instead of stepping on them
+    kidObs.r = player.mode === 'ground' ? 0.7 : 0;
+    if (kidObs.r) { kidObs.x = player.pos.x; kidObs.z = player.pos.z; }
     for (const d of dinos) d.update(dt, time, world, obstacles);
     for (const d of dinos) {
       if (d.sleepAmt < 0.7) continue;
@@ -454,26 +482,40 @@
 
     const fpView = state !== 'start' && view === 'fp';
     if (!fpView) updateOrbit(dt, I, state === 'start');
-    player.update(dt, I, fpView ? 'fp' : 'orbit', fpView ? 0 : camYawLocal());
+    player.update(dt, I, fpView ? 'fp' : 'orbit', fpView ? 0 : camYaw());
     for (const ev of player.events) {
-      if (ev === 'step' || ev === 'land') sfx.step();
+      if (ev === 'step' || ev === 'land' || ev === 'rung') sfx.step();
       else if (ev === 'jump') sfx.jump();
       else if (ev === 'enter-bed') goToSleep();
       else if (ev === 'leave-bed') { dino.sleeping = false; sfx.step(); }
+      else if (ev === 'splash') {
+        player.worldPos(tmpV);
+        const lvl = world.waterLevelAt(tmpV.x, tmpV.z);
+        world.ripples.emit(tmpV.x, lvl + 0.06, tmpV.z, 0.55, 1.2);
+        world.sparkles.burst(tmpV.x, lvl + 0.2, tmpV.z, 5, 2.2, [0xbfe8ff, 0xffffff], 0.5, 10);
+        sfx.splash();
+      } else if (ev === 'climb-down') { setGear(0, true); sfx.step(); } // the dino waits while you are away
+      else if (ev === 'off-ladder') { sfx.step(); hud.toast(hud.t('groundHint'), 5); }
+      else if (ev === 'climb-up' || ev === 'on-deck') sfx.step();
       else sfx.clunk();
       if (ev === 'enter-helm') hud.toast(hud.t(hud.isTouch ? 'touchHelmHint' : 'helmHint'), 4);
     }
+    // where the action is: your dino, or you when you are down on the ground
+    const kid = player.offDino;
+    if (kid) player.worldPos(actionPos);
+    else actionPos.set(dino.x, dino.groundY, dino.z);
     if (playing) checkStars();
     if (playing && !sleep) {
       if (dayNight.night > 0.3 && !duskShown) { duskShown = true; hud.toast(hud.t('duskHint'), 6); }
       else if (dayNight.night < 0.1) duskShown = false;
     }
     const foot = world.fallsFoot;
-    if (playing && foot && !fallsShown && Math.hypot(dino.x - foot.x, dino.z - foot.z) < 26) {
+    if (playing && foot && !fallsShown && Math.hypot(actionPos.x - foot.x, actionPos.z - foot.z) < 26) {
       fallsShown = true;
       hud.toast(hud.t('fallsFound'), 4);
     }
     if (playing && dino.atEdge && edgeToastT <= 0) { hud.toast(hud.t('edge'), 3); edgeToastT = 6; }
+    if (playing && player.atEdge && player.mode === 'ground' && edgeToastT <= 0) { hud.toast(hud.t('edgeFoot'), 3); edgeToastT = 6; }
     const moved = Math.hypot(dino.x - lastX, dino.z - lastZ) / dt;
     lastX = dino.x;
     lastZ = dino.z;
@@ -505,7 +547,7 @@
 
     const cam = activeCam();
     cam.getWorldPosition(tmpV);
-    dinoCenter.set(dino.x, dino.groundY, dino.z);
+    dinoCenter.copy(actionPos); // lights, shadows and fireflies follow the action
     dayNight.update(dt, time, tmpV, dinoCenter); // moves the sun, so it runs before world.update
     world.update(dt, time, tmpV);
     sun.target.position.copy(dinoCenter);
@@ -526,7 +568,10 @@
     mapT -= dt;
     if (mapT <= 0 && state !== 'start') {
       mapT = 1 / 20;
-      hud.drawMinimap(world, dino, [mama, baby], mapBg, 170);
+      if (kid) {
+        mapFocus.x = actionPos.x; mapFocus.z = actionPos.z; mapFocus.heading = player.yaw + Math.PI; mapFocus.kid = true;
+        hud.drawMinimap(world, mapFocus, [mama, baby], mapBg, 170, dino);
+      } else hud.drawMinimap(world, dino, [mama, baby], mapBg, 170);
     }
   }
 
@@ -545,8 +590,11 @@
     baby = new G.Dino({ palette: 'baby', scale: 0.4 });
     dinos = [dino, mama, baby];
     for (const d of dinos) { d.addTo(scene); d.onStep = onStep; }
-    obstacles = world.obstacles.concat(dino.obstacles, mama.obstacles, baby.obstacles);
+    obstacles = world.obstacles.concat(dino.obstacles, mama.obstacles, baby.obstacles, [kidObs]);
+    kidObs.owner = dino; // your own dino waits for you anyway
     player = new G.Player(dino, fpCam);
+    player.world = world;
+    player.dinos = dinos;
     ai = [new WanderAI(mama, W.NPC_HOME, null), new WanderAI(baby, W.NPC_HOME, mama)];
     dayNight = new G.DayNight({ scene, world, hemi, sun, moon: moonLight, lamps: dino.lamps });
     mapBg = world.makeMapCanvas(170, 256);
@@ -574,6 +622,6 @@
     teleport: (x, z, h) => dino.place(x, z, h === undefined ? dino.heading : h),
     key: (code, down) => { if (down) { if (!keys[code]) pressed[code] = (pressed[code] || 0) + 1; keys[code] = true; } else keys[code] = false; },
     look: (dx, dy) => { mouseDX += dx; mouseDY += dy; },
-    info: () => ({ state, view, gear, collected, total, mode: player.mode, x: dino.x, z: dino.z, heading: dino.heading, speed: dino.speed, p: player.pos.toArray(), time: dayNight.timeText(), night: +dayNight.night.toFixed(2), errors: window.__errors }),
+    info: () => ({ state, view, gear, collected, total, mode: player.mode, x: dino.x, z: dino.z, heading: dino.heading, speed: dino.speed, p: player.pos.toArray(), pw: player.worldPos(new THREE.Vector3()).toArray(), time: dayNight.timeText(), night: +dayNight.night.toFixed(2), errors: window.__errors }),
   };
 })();

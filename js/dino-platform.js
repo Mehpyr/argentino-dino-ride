@@ -39,11 +39,13 @@
   function railing(b) {
     const x0 = D.DECK.xMin + 0.1, x1 = D.DECK.xMax - 0.1, z0 = D.DECK.zMin + 0.1, z1 = D.DECK.zMax - 0.1;
     const cs = [V(x0, 0, z0), V(x1, 0, z0), V(x1, 0, z1), V(x0, 0, z1)];
+    const LD = D.LADDER, gz0 = LD.z - 0.6, gz1 = LD.z + 0.6; // opening for the rope ladder (right side)
     for (let s = 0; s < 4; s++) {
       const a = cs[s], c = cs[(s + 1) % 4];
       const n = Math.max(2, Math.round(a.distanceTo(c) / 1.1));
       for (let k = 0; k < n; k++) {
         const p = a.clone().lerp(c, k / n);
+        if (s === 3 && p.z > gz0 - 0.15 && p.z < gz1 + 0.15) continue;
         if (k === 0) {
           b.add(G.geo.cyl(1, 1, 7), G.M(p.x, 0.6, p.z, 0, 0, 0, 0.11, 1.2, 0.11), C.BAMBOO_D, 0.05);
           b.add(G.geo.sph(6, 4), G.M(p.x, 1.24, p.z, 0, 0, 0, 0.13, 0.11, 0.13), C.WOOD_D, 0.04);
@@ -53,9 +55,43 @@
         }
         for (const h of [0.5, 1.0]) b.add(G.geo.cyl(1, 1, 5), G.M(p.x, h, p.z, 0, 0, 0, 0.1, 0.09, 0.1), C.ROPE, 0.05);
       }
-      for (const h of [0.5, 1.0]) b.add(G.geo.cyl(1, 1, 6), G.MB(V(a.x, h, a.z), V(c.x, h, c.z), 0.055), C.BAMBOO_L, 0.04);
+      const spans = s === 3 ? [[a, V(x0, 0, gz1)], [V(x0, 0, gz0), c]] : [[a, c]];
+      for (const [p0, p1] of spans) for (const h of [0.5, 1.0]) b.add(G.geo.cyl(1, 1, 6), G.MB(V(p0.x, h, p0.z), V(p1.x, h, p1.z), 0.055), C.BAMBOO_L, 0.04);
     }
     for (const sx of [1, -1]) b.add(G.geo.cyl(1, 1, 8), G.M(sx * 0.45, 1.02, z1, 0, 0, Math.PI / 2, 0.12, 0.12, 0.12), C.WOOD_D, 0.04);
+    // a little bamboo gate arch over the ladder, so it can be spotted from everywhere on the deck
+    for (const z of [gz0, gz1]) {
+      b.add(G.geo.cyl(1, 1, 7), G.M(x0, 1.02, z, 0, 0, 0, 0.12, 2.04, 0.12), C.BAMBOO_D, 0.05);
+      b.add(G.geo.sph(6, 4), G.M(x0, 2.08, z, 0, 0, 0, 0.15, 0.12, 0.15), C.WOOD_D, 0.04);
+      for (const h of [0.5, 1.0, 1.9]) b.add(G.geo.cyl(1, 1, 5), G.M(x0, h, z, 0, 0, 0, 0.14, 0.09, 0.14), C.ROPE, 0.05);
+    }
+    b.add(G.geo.cyl(1, 1, 7), G.MB(V(x0, 1.92, gz0 - 0.12), V(x0, 1.92, gz1 + 0.12), 0.07), C.BAMBOO_L, 0.04);
+    b.add(G.geo.box(), G.M(x0 - 0.05, 1.62, LD.z, 0, 0, 0, 0.05, 0.3, 0.62), C.WOOD_L, 0.04); // little sign board
+    b.add(G.geo.cone(3), G.M(x0 - 0.1, 1.6, LD.z, Math.PI, 0, 0, 0.12, 0.16, 0.12), 0xe8553b, 0.02); // red arrow pointing down
+    // the ladder's ropes are tied to two wooden cleats at the deck edge
+    for (const sz of [1, -1]) {
+      b.add(G.geo.box(), G.M(LD.x + 0.42, 0.07, LD.z + sz * LD.w, 0, 0, 0, 0.3, 0.14, 0.16), C.WOOD_D, 0.04);
+      b.add(G.geo.cyl(1, 1, 5), G.MB(V(LD.x + 0.3, 0.1, LD.z + sz * LD.w), V(LD.x - 0.02, 0.02, LD.z + sz * LD.w), 0.04), C.ROPE, 0.04);
+    }
+  }
+
+  // rope ladder with bamboo rungs; hangs straight down in world space (see Dino.updateLadder)
+  function ladder(dino) {
+    const LD = D.LADDER, group = new THREE.Group();
+    const rb = new G.Builder(170);
+    let per = 0;
+    for (let i = 0; i < LD.maxRungs; i++) {
+      const y = -0.3 - i * LD.rung, start = rb.pos.length;
+      rb.add(G.geo.cyl(1, 1, 6), G.M(0, y, 0, Math.PI / 2, 0, 0, 0.045, LD.w * 2 + 0.18, 0.045), G.mix(C.BAMBOO, C.BAMBOO_L, ((i * 37) % 10) / 10), 0.05);
+      for (const sz of [1, -1]) rb.add(G.geo.oct(), G.M(0, y, sz * LD.w, 0, 0, 0, 0.07, 0.06, 0.07), C.ROPE, 0.04);
+      per = (rb.pos.length - start) / 3;
+    }
+    const rungs = rb.mesh();
+    const ob = new G.Builder(171);
+    for (const sz of [1, -1]) ob.add(G.geo.cyl(1, 1, 5), G.MB(V(0, 0, sz * LD.w), V(0, -1, sz * LD.w), 0.035), C.ROPE, 0.04);
+    const ropes = ob.mesh();
+    group.add(rungs, ropes);
+    dino.ladder = { group, rungs, ropes, per, len: 10, sway: 0 };
   }
 
   function cut(segs, y0, y1) {
@@ -368,5 +404,6 @@
     dino.deck.add(dino.flag);
     helm(dino);
     scope(dino);
+    ladder(dino);
   };
 })();
