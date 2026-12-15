@@ -45,7 +45,7 @@
   const IDLE = { mx: 0, my: 0, lookX: 0, lookY: 0, jump: false, run: false, interact: false, steer: 0 };
   let world, dino, mama, baby, dinos, obstacles, player, ai, mapBg, dayNight, total = 0;
   const START_H = params.has('time') ? G.clamp(parseFloat(params.get('time')) || 0, 0, 24) : G.DAYNIGHT.START_HOUR;
-  let sleep = null, duskShown = false;
+  let sleep = null, duskShown = false, fallsShown = false;
   const sfx = new G.SoundFX();
   let state = 'loading'; // loading | start | play | pause | win
   let view = params.get('view') === 'orbit' ? 'orbit' : 'fp';
@@ -240,14 +240,14 @@
   }
 
   function onStep(d, wx, wz) {
-    const gy = world.heightAt(wx, wz), water = gy < W.WATER_Y - 0.1;
+    const gy = world.heightAt(wx, wz), lvl = world.waterLevelAt(wx, wz), water = gy < lvl - 0.1;
     activeCam().getWorldPosition(tmpV);
     const dist = Math.hypot(tmpV.x - wx, tmpV.z - wz);
     const vol = d === dino ? 0.6 : G.clamp(1 - dist / 140, 0, 1) * 0.9 * d.s;
     if (state !== 'loading' && state !== 'start') sfx.thump(vol, water);
     if (water) {
-      world.ripples.emit(wx, W.WATER_Y + 0.08, wz, 1.6 * d.s, 1.8);
-      world.sparkles.burst(wx, W.WATER_Y + 0.4, wz, 12, 5 * d.s, [0xbfe8ff, 0xffffff], 0.7, 12);
+      world.ripples.emit(wx, lvl + 0.08, wz, 1.6 * d.s, 1.8);
+      world.sparkles.burst(wx, lvl + 0.4, wz, 12, 5 * d.s, [0xbfe8ff, 0xffffff], 0.7, 12);
     } else {
       for (let i = 0; i < 3; i++) {
         world.puffs.emit(wx + (Math.random() - 0.5) * 1.6 * d.s, gy + 0.25, wz + (Math.random() - 0.5) * 1.6 * d.s,
@@ -333,6 +333,7 @@
     dayNight.setHours(START_H);
     sleep = null;
     duskShown = false;
+    fallsShown = false;
     hud.setSleepFade(0);
     for (const d of dinos) { d.sleeping = false; d.sleepAmt = 0; }
   }
@@ -467,6 +468,11 @@
       if (dayNight.night > 0.3 && !duskShown) { duskShown = true; hud.toast(hud.t('duskHint'), 6); }
       else if (dayNight.night < 0.1) duskShown = false;
     }
+    const foot = world.fallsFoot;
+    if (playing && foot && !fallsShown && Math.hypot(dino.x - foot.x, dino.z - foot.z) < 26) {
+      fallsShown = true;
+      hud.toast(hud.t('fallsFound'), 4);
+    }
     if (playing && dino.atEdge && edgeToastT <= 0) { hud.toast(hud.t('edge'), 3); edgeToastT = 6; }
     const moved = Math.hypot(dino.x - lastX, dino.z - lastZ) / dt;
     lastX = dino.x;
@@ -505,6 +511,7 @@
     sun.target.position.copy(dinoCenter);
     sun.position.copy(sun.target.position).addScaledVector(W.SUN_DIR, 160);
     sfx.night = dayNight.night;
+    sfx.setWater(world.waterLoudness(tmpV.x, tmpV.z));
     sfx.update(dt);
 
     player.avatar.visible = cam === orbitCam;

@@ -94,6 +94,25 @@
       lg.connect(g.gain);
       n.connect(lp); lp.connect(g); g.connect(this.master);
       n.start(t); lfo.start(t);
+      // rushing water near the waterfall and the river (volume set every frame by setWater)
+      const w = ctx.createBufferSource();
+      w.buffer = this.noise;
+      w.loop = true;
+      const bp = this.filter('bandpass', 1300, 0.45), rumble = this.filter('lowpass', 260, 0.4);
+      this.waterGain = this.gain(0);
+      w.connect(bp); w.connect(rumble);
+      bp.connect(this.waterGain); rumble.connect(this.waterGain);
+      this.waterGain.connect(this.master);
+      w.start(t, 0.7);
+    }
+
+    // v: 0 (silent) .. 1 (right at the waterfall)
+    setWater(v) {
+      if (!this.waterGain) return;
+      const target = Math.round(v * 0.22 * 1000) / 1000;
+      if (target === this.waterLevel) return;
+      this.waterLevel = target;
+      this.waterGain.gain.setTargetAtTime(target, this.ctx.currentTime, 0.3);
     }
 
     update(dt) {

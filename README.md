@@ -32,6 +32,9 @@ It then starts full-screen from its own icon and also works offline.
 
 - Valley surrounded by mountains, with a volcano in the distance, a pond to wade through,
   a lookout hill, araucaria forests, rocks, flowers and flying pterosaurs.
+- **Treetop Falls** behind the start (turn around!): a rock island with a giant tree, tree huts and a slide
+  at the foot of the mountains. Its waterfall feeds a shallow river that winds down to the pond. The dino
+  can wade through the river and stand right under the waterfall.
 - 10 stars with light beacons and a minimap; collecting all of them starts a firework.
 - A wild mama dino and her baby wander around their meadow.
 - On the dino: terrace with railing, steering wheel with speed lever and reins to the
@@ -52,7 +55,8 @@ It then starts full-screen from its own icon and also works offline.
 
 | File | Content |
 | --- | --- |
-| `js/world.js` | terrain, pond, sky, plants, rocks, volcano, stars, birds, particles |
+| `js/world.js` | terrain, pond, river, waterfall, sky, plants, rocks, volcano, stars, birds, particles |
+| `js/models/treetop-falls.js` | the Treetop Falls island (Meshy AI model, reduced to ~20k triangles and painted) |
 | `js/daynight.js` | day/night cycle: sun, moon, night sky, fireflies, lanterns, sleeping Zzz |
 | `js/dino-model.js` | low-poly dino (body, harness, neck, head, tail, legs) |
 | `js/dino-platform.js` | terrace, hut, props, steering wheel, telescope |
@@ -66,6 +70,8 @@ It then starts full-screen from its own icon and also works offline.
 ## Tweaking
 
 - Star positions: `G.WORLD.STARS` in `js/world.js` (`TOUR` keeps a tree-free route through them).
+- Island and river: `ISLAND` (position, rotation, size) and `RIVER` (points from the waterfall pool to the pond)
+  in `G.WORLD`; the river's water level is calculated from the terrain so it always flows downhill.
 - Dino speeds: `GEARS` in `js/main.js`; terrace/hut/wheel layout: `G.DINO` in `js/dino-model.js`.
 - Day length: `HOUR_SECONDS` (real seconds per game hour) in `G.DAYNIGHT` in `js/daynight.js`;
   there you also find the start time, nap/wake-up times and the sky colors.
@@ -79,4 +85,6 @@ It then starts full-screen from its own icon and also works offline.
   background and show it on their next start.
 - If you add a file, also add it to `FILES` in `sw.js` so it is available offline.
 
-Uses three.js r149 (MIT, see `js/lib/THREE-LICENSE.txt`). All models are generated in code.
+Uses three.js r149 (MIT, see `js/lib/THREE-LICENSE.txt`). The Treetop Falls island is a 3D model
+("Treetop Falls Hideaway") generated with [Meshy AI](https://www.meshy.ai), reduced and painted for this game.
+All other models are generated in code.

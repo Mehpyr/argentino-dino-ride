@@ -105,7 +105,7 @@
         const off = G.clamp((world.heightAt(tmp[0], tmp[1]) - plane) / s, -0.9, 0.9);
         L.gOff = this.snap ? off : G.damp(L.gOff, off, 10, dt);
       }
-      this.inWater = world.heightAt(this.x, this.z) < W.WATER_Y - 0.3;
+      this.inWater = world.heightAt(this.x, this.z) < world.waterLevelAt(this.x, this.z) - 0.3;
 
       // gait: legs advance with the distance walked (feet stay planted)
       const gait = (moved / dt + Math.abs(this.yawRate) * 5 * s) / s;

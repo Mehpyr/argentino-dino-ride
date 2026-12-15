@@ -14,6 +14,11 @@
     HILL: { x: -8, z: -100, r: 30, h: 10 },
     NPC_HOME: { x: -58, z: -10, r: 32 },
     VOLCANO: { x: -70, z: -430, top: 135 },
+    // "Treetop Falls Hideaway" (3D model made with Meshy AI) in the mountains behind the start.
+    // Model space -> world: rotate by rot around Y, scale by k, model origin at (x, z). Its waterfall feeds the river.
+    ISLAND: { x: 12.9, z: 176, rot: Math.PI / 2, k: 28 },
+    // shallow river from the waterfall pool (first points) to the pond (last point is in the pond)
+    RIVER: [[0, 159], [0, 151], [2, 138], [8, 124], [17, 108], [28, 88], [37, 66], [44, 44], [50, 22], [55, 4], [57.5, -12]],
     STARS: [
       [0, 6], [-40, -46], [58, -40], [104, -4], [84, 62],
       [28, 108], [-48, 100], [-104, 40], [-92, -66], [-8, -100],
@@ -25,7 +30,14 @@
 
   const noiseA = G.makeNoise2D(1234), noiseB = G.makeNoise2D(987), noiseC = G.makeNoise2D(4242);
 
-  function rawHeight(x, z) {
+  // the mountain ring is pushed back a little behind the island, so it stands on a meadow at the foot of the mountains
+  const ISL_DIR = Math.atan2(W.ISLAND.z, W.ISLAND.x);
+  function bayShift(x, z) {
+    const d = Math.abs(G.wrapAngle(Math.atan2(z, x) - ISL_DIR)) / 0.34;
+    return d < 1 ? 22 * (1 - d * d) * (1 - d * d) : 0;
+  }
+
+  function naturalHeight(x, z) {
     const r = Math.hypot(x, z);
     let h = (G.fbm(noiseA, x * 0.011, z * 0.011, 3) * 0.5 + 0.5) * 7.0; // rolling meadows
     h += noiseB(x * 0.05, z * 0.05) * 0.45;
@@ -39,10 +51,124 @@
       const b = (1 - dp * dp) * (1 - dp * dp);
       h = h * (1 - b) + W.POND.depth * b;
     }
-    const m = G.smoothstep(148, 225, r); // mountain ring around the valley
+    const sh = r > 140 ? bayShift(x, z) : 0;
+    const m = G.smoothstep(148 + sh, 225 + sh, r); // mountain ring around the valley
     if (m > 0) {
       const ridge = 1 - Math.abs(noiseC(x * 0.018, z * 0.018));
       h += m * m * (48 + 34 * ridge * ridge + 16 * noiseA(x * 0.008 + 50, z * 0.008));
+    }
+    return h;
+  }
+
+  // ---------- the river: a spline from the waterfall pool to the pond ----------
+  const RIV = (function () {
+    const P = W.RIVER, xs = [], zs = [];
+    const cr = (a, b, c, d, t) => 0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t);
+    for (let i = 0; i < P.length - 1; i++) {
+      const p0 = P[Math.max(0, i - 1)], p1 = P[i], p2 = P[i + 1], p3 = P[Math.min(P.length - 1, i + 2)];
+      const n = Math.max(2, Math.ceil(Math.hypot(p2[0] - p1[0], p2[1] - p1[1]) / 2));
+      for (let k = 0; k < n; k++) {
+        xs.push(cr(p0[0], p1[0], p2[0], p3[0], k / n));
+        zs.push(cr(p0[1], p1[1], p2[1], p3[1], k / n));
+      }
+    }
+    xs.push(P[P.length - 1][0]);
+    zs.push(P[P.length - 1][1]);
+    const n = xs.length, s = new Float32Array(n), hw = new Float32Array(n), depth = new Float32Array(n), surf = new Float32Array(n);
+    for (let i = 1; i < n; i++) s[i] = s[i - 1] + Math.hypot(xs[i] - xs[i - 1], zs[i] - zs[i - 1]);
+    const L = s[n - 1], nat = xs.map((x, i) => naturalHeight(x, zs[i]));
+    for (let i = 0; i < n; i++) {
+      hw[i] = s[i] < 10 ? 7 : s[i] < 22 ? G.lerp(7, 4.8, (s[i] - 10) / 12) : G.lerp(4.8, 6, (s[i] - 22) / (L - 22)); // pool, then river
+      depth[i] = s[i] < 16 ? 1.1 : 0.8; // shallow everywhere: the dino wades through
+      let sum = 0, cnt = 0; // smoothed ground along the river, a bit below it
+      for (let j = 0; j < n; j++) if (Math.abs(s[j] - s[i]) < 12) { sum += nat[j]; cnt++; }
+      surf[i] = sum / cnt - 0.7;
+    }
+    let pool = Infinity; // flat pool under the waterfall, then the water only flows downhill
+    for (let i = 0; i < n && s[i] < 16; i++) pool = Math.min(pool, surf[i]);
+    for (let i = 0; i < n; i++) {
+      surf[i] = s[i] < 16 ? pool : Math.min(surf[i], surf[i - 1]);
+      surf[i] = Math.max(W.WATER_Y, G.lerp(surf[i], W.WATER_Y, G.smoothstep(L - 30, L, s[i]))); // ends at the pond
+    }
+    const pad = 24;
+    return {
+      x: xs, z: zs, s, hw, depth, surf, n, L, pool,
+      x0: Math.min(...xs) - pad, x1: Math.max(...xs) + pad, z0: Math.min(...zs) - pad, z1: Math.max(...zs) + pad,
+    };
+  })();
+  const RQ = { d: 0, i: 0, end: false };
+  // nearest point on the river centre line: distance d and (fractional) sample index i
+  function riverQuery(x, z) {
+    if (x < RIV.x0 || x > RIV.x1 || z < RIV.z0 || z > RIV.z1) return null;
+    const X = RIV.x, Z = RIV.z;
+    let best = Infinity, bi = 0;
+    for (let i = 0; i < RIV.n - 1; i++) {
+      const ax = X[i], az = Z[i], abx = X[i + 1] - ax, abz = Z[i + 1] - az;
+      let t = ((x - ax) * abx + (z - az) * abz) / (abx * abx + abz * abz);
+      t = t < 0 ? 0 : t > 1 ? 1 : t;
+      const dx = x - ax - abx * t, dz = z - az - abz * t, d2 = dx * dx + dz * dz;
+      if (d2 < best) { best = d2; bi = i + t; }
+    }
+    RQ.d = Math.sqrt(best);
+    RQ.i = bi;
+    RQ.end = bi > RIV.n - 1.001; // past the mouth (inside the pond)
+    return RQ;
+  }
+  const rv = (arr, fi) => {
+    const i = Math.min(Math.floor(fi), arr.length - 2), t = fi - i;
+    return arr[i] + (arr[i + 1] - arr[i]) * t;
+  };
+  // water surface height at (x, z) (pond or river), -Infinity on dry land
+  function waterLevel(x, z) {
+    let lvl = Math.hypot(x - W.POND.x, z - W.POND.z) < W.POND.r * 1.25 ? W.WATER_Y : -Infinity;
+    const q = riverQuery(x, z);
+    if (q && !q.end && q.d < rv(RIV.hw, q.i) + 2.5) lvl = Math.max(lvl, rv(RIV.surf, q.i));
+    return lvl;
+  }
+  // distance from the river's edge (negative = in the water)
+  function riverEdgeDist(x, z) {
+    const q = riverQuery(x, z);
+    return q ? q.d - rv(RIV.hw, q.i) : 1e9;
+  }
+
+  // ---------- the island's footprint (its base stands just below the pool's water level) ----------
+  const ISL = (function () {
+    const I = W.ISLAND, M = G.MODELS && G.MODELS.treetopFalls;
+    const o = { ok: !!M, c: Math.cos(I.rot), s: Math.sin(I.rot), k: I.k, B: RIV.pool - 0.15, x0: 0, x1: 0, z0: 0, z1: 0 };
+    if (M) {
+      const xs = [], zs = [];
+      for (const mx of [M.min[0], M.max[0]]) for (const mz of [M.min[2], M.max[2]]) {
+        xs.push(I.x + (mx * o.c + mz * o.s) * I.k);
+        zs.push(I.z + (-mx * o.s + mz * o.c) * I.k);
+      }
+      o.x0 = Math.min(...xs); o.x1 = Math.max(...xs); o.z0 = Math.min(...zs); o.z1 = Math.max(...zs);
+    }
+    return o;
+  })();
+  function islandToWorld(mx, my, mz, out) {
+    out.x = W.ISLAND.x + (mx * ISL.c + mz * ISL.s) * ISL.k;
+    out.y = ISL.B + (my - G.MODELS.treetopFalls.base) * ISL.k;
+    out.z = W.ISLAND.z + (-mx * ISL.s + mz * ISL.c) * ISL.k;
+    return out;
+  }
+  function islandDist(x, z) {
+    if (!ISL.ok) return 1e9;
+    return Math.hypot(Math.max(ISL.x0 - x, 0, x - ISL.x1), Math.max(ISL.z0 - z, 0, z - ISL.z1));
+  }
+
+  function rawHeight(x, z) {
+    let h = naturalHeight(x, z);
+    const di = islandDist(x, z); // flat ground under and around the island
+    if (di < 16) h = G.lerp(ISL.B + 0.4, h, G.smoothstep(1.5, 16, di));
+    const q = riverQuery(x, z); // river bed, low banks and a gentle river valley
+    if (q) {
+      const hw = rv(RIV.hw, q.i), d = q.d;
+      if (d < hw + 16) {
+        const surf = rv(RIV.surf, q.i);
+        const target = d < hw ? surf - 0.05 - rv(RIV.depth, q.i) * (1 - (d / hw) * (d / hw)) : surf + 0.7 * G.smoothstep(hw, hw + 3.5, d);
+        const nh = G.lerp(target, h, G.smoothstep(hw + 3.5, hw + 16, d));
+        if (!(h < W.WATER_Y + 0.3 && nh > h)) h = nh; // never fill up the pond
+      }
     }
     return h;
   }
@@ -57,12 +183,14 @@
     const r = Math.hypot(x, z);
     const n = noiseB(x * 0.045 + 7, z * 0.045 - 3) * 0.5 + 0.5;
     const n2 = noiseC(x * 0.012, z * 0.012) * 0.5 + 0.5;
-    if (h < W.WATER_Y - 0.2) return cOut.copy(COL.bed).lerp(COL.sand, G.smoothstep(W.POND.depth, W.WATER_Y, h) * 0.6);
-    if (h < W.WATER_Y + 0.5) return cOut.copy(COL.sand);
+    const lvl = Math.max(W.WATER_Y, waterLevel(x, z)); // pond or river
+    if (h < lvl - 0.2) return cOut.copy(COL.bed).lerp(COL.sand, G.smoothstep(lvl === W.WATER_Y ? W.POND.depth : lvl - 1.2, lvl, h) * 0.6);
+    if (h < lvl + 0.5) return cOut.copy(COL.sand);
     cOut.copy(COL.grass2).lerp(COL.grass1, n);
     if (n2 > 0.62) cOut.lerp(COL.grass3, (n2 - 0.62) * 2);
     if (n2 < 0.3) cOut.lerp(COL.dry, (0.3 - n2) * 1.2);
-    const mount = G.smoothstep(150, 190, r);
+    const sh = r > 140 ? bayShift(x, z) : 0;
+    const mount = G.smoothstep(150 + sh, 190 + sh, r);
     if (mount > 0) {
       const rockiness = G.clamp((1 - ny) * 3.2 + mount * 0.35, 0, 1) * mount;
       cOut.lerp(n > 0.5 ? COL.rock : COL.rock2, rockiness);
@@ -339,6 +467,8 @@
       this.obstacles = []; // {x, z, r (body level), rh (head level), kind}
       this.buildTerrain();
       this.buildWater();
+      this.buildIsland();
+      this.buildRiver();
       this.buildSky();
       this.buildVegetation();
       this.buildVolcano();
@@ -419,7 +549,179 @@
       }
       p.needsUpdate = true;
     }
-    isWater(x, z) { return this.heightAt(x, z) < W.WATER_Y - 0.05; }
+    isWater(x, z) { return this.heightAt(x, z) < this.waterLevelAt(x, z) - 0.05; }
+    // water surface at (x, z): pond, river or waterfall pool (-Infinity on dry land)
+    waterLevelAt(x, z) { return waterLevel(x, z); }
+
+    // ---------- "Treetop Falls Hideaway": the island in the mountains behind the start ----------
+    buildIsland() {
+      const M = G.MODELS && G.MODELS.treetopFalls;
+      if (!M) return;
+      const dec = (b64, T) => {
+        const s = atob(b64), u = new Uint8Array(s.length);
+        for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i);
+        return new T(u.buffer);
+      };
+      const q = dec(M.pos, Uint16Array), idx = dec(M.idx, Uint16Array), col = dec(M.col, Uint8Array);
+      const nf = idx.length / 3, pos = new Float32Array(nf * 9), cols = new Float32Array(nf * 9);
+      const sc = [0, 1, 2].map((a) => (M.max[a] - M.min[a]) / 65535), v = new THREE.Vector3();
+      for (let f = 0; f < nf; f++) for (let k = 0; k < 3; k++) {
+        const i = idx[f * 3 + k] * 3, o = (f * 3 + k) * 3;
+        islandToWorld(M.min[0] + q[i] * sc[0], M.min[1] + q[i + 1] * sc[1], M.min[2] + q[i + 2] * sc[2], v);
+        pos[o] = v.x; pos[o + 1] = v.y; pos[o + 2] = v.z;
+        cols[o] = col[f * 3] / 255; cols[o + 1] = col[f * 3 + 1] / 255; cols[o + 2] = col[f * 3 + 2] / 255;
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+      geo.computeVertexNormals(); // non-indexed -> flat low-poly facets
+      geo.computeBoundingSphere();
+      this.island = new THREE.Mesh(geo, G.mat.vc);
+      this.island.castShadow = true;
+      this.island.receiveShadow = true;
+      this.scene.add(this.island);
+      // the dino can't push its head into the rock (its body never gets that far: BOUND_R)
+      for (let x = ISL.x0 + 5; x < ISL.x1 - 2; x += 10) this.obstacles.push({ x, z: ISL.z0 + 9.2, r: 9, rh: 9, kind: 'island' });
+      this.buildFalls(M);
+    }
+    buildFalls(M) {
+      const F = M.fall, R = F.rows, C = F.cols, v = new THREE.Vector3();
+      const pos = new Float32Array(R * C * 3);
+      for (let r = 0; r < R; r++) for (let c = 0; c < C; c++) {
+        islandToWorld(F.x[r * C + c], F.y0 + r * F.dy, F.z0 + c * F.dz, v);
+        pos[(r * C + c) * 3] = v.x; pos[(r * C + c) * 3 + 1] = v.y; pos[(r * C + c) * 3 + 2] = v.z;
+      }
+      const index = [];
+      for (let r = 0; r < R - 1; r++) for (let c = 0; c < C - 1; c++) {
+        const a = r * C + c, b = a + 1, d = a + C, e = d + 1;
+        index.push(a, d, b, b, d, e);
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage));
+      geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(R * C * 3), 3).setUsage(THREE.DynamicDrawUsage));
+      geo.setIndex(index);
+      geo.computeVertexNormals();
+      this.falls = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({
+        vertexColors: true, transparent: true, opacity: 0.9, side: THREE.DoubleSide, emissive: 0x1d3c52,
+      }));
+      this.falls.renderOrder = 2;
+      this.scene.add(this.falls);
+      this.fallsBase = Float32Array.from(pos);
+      this.fallsOut = new THREE.Vector3(ISL.c, 0, -ISL.s); // model +x (away from the cliff)
+      this.fallsAcross = new THREE.Vector3(ISL.s, 0, ISL.c); // model +z
+      islandToWorld(M.foot[0] + 0.03, M.foot[1], M.foot[2], v);
+      this.fallsFoot = new THREE.Vector3(v.x, RIV.pool, v.z);
+      const mistTex = G.glowTexture('rgba(255,255,255,0.9)', 'rgba(235,246,255,0.35)');
+      this.mist = [];
+      for (let i = 0; i < 4; i++) {
+        const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: mistTex, transparent: true, opacity: 0.3, depthWrite: false }));
+        sp.position.copy(this.fallsFoot).addScaledVector(this.fallsAcross, (i - 1.5) * 1.7).addScaledVector(this.fallsOut, 1.6 + (i % 2));
+        sp.position.y += 1.6 + i * 0.6;
+        this.scene.add(sp);
+        this.mist.push(sp);
+      }
+      this.foamAcc = 0;
+      this.rippleT = 0;
+    }
+    updateFalls(dt, t, camPos) {
+      if (!this.falls) return;
+      const F = G.MODELS.treetopFalls.fall, R = F.rows, C = F.cols;
+      const g = this.falls.geometry, p = g.attributes.position.array, col = g.attributes.color.array, base = this.fallsBase, out = this.fallsOut;
+      for (let r = 0; r < R; r++) for (let c = 0; c < C; c++) {
+        const i = r * C + c, v = r / (R - 1);
+        const s = 0.5 + 0.5 * Math.sin((v * 5.5 - t * 2.3 + c * 1.3 + Math.sin(c * 2.1) * 0.6) * Math.PI);
+        const k = Math.min(1, s * s * (0.5 + 0.5 * v) + (r === 0 ? 0.4 : 0) + (c === 0 || c === C - 1 ? 0.3 : 0) + (r > R - 4 ? 0.35 : 0));
+        col[i * 3] = 0.36 + 0.6 * k; col[i * 3 + 1] = 0.72 + 0.27 * k; col[i * 3 + 2] = 0.92 + 0.08 * k;
+        const w = Math.sin(t * 7 + r * 1.9 + c * 2.3) * 0.14 * v; // the falling water wobbles a little
+        p[i * 3] = base[i * 3] + out.x * w;
+        p[i * 3 + 2] = base[i * 3 + 2] + out.z * w;
+      }
+      g.attributes.position.needsUpdate = true;
+      g.attributes.color.needsUpdate = true;
+      const day = this.daylight === undefined ? 1 : this.daylight;
+      this.mist.forEach((m, i) => {
+        m.material.opacity = (0.22 + 0.1 * Math.sin(t * 1.3 + i * 1.7)) * (0.35 + 0.65 * day);
+        m.scale.setScalar(7 + 1.8 * Math.sin(t * 0.9 + i * 2.2));
+      });
+      const foot = this.fallsFoot, A = this.fallsAcross;
+      if (Math.hypot(camPos.x - foot.x, camPos.z - foot.z) > 230) return;
+      this.foamAcc += dt * 40; // spray where the water hits the pool
+      while (this.foamAcc >= 1) {
+        this.foamAcc -= 1;
+        const a = (Math.random() - 0.5) * 4.4, o = Math.random() * 1.6;
+        this.sparkles.emit(foot.x + A.x * a + out.x * o, foot.y + 0.2, foot.z + A.z * a + out.z * o,
+          (Math.random() - 0.5) * 2.4 + out.x * 2, 2.5 + Math.random() * 3.5, (Math.random() - 0.5) * 2.4 + out.z * 2,
+          Math.random() < 0.5 ? 0xffffff : 0xcdefff, 0.5 + Math.random() * 0.4, 9);
+      }
+      this.rippleT -= dt;
+      if (this.rippleT <= 0) {
+        this.rippleT = 0.4 + Math.random() * 0.3;
+        const a = (Math.random() - 0.5) * 4;
+        this.ripples.emit(foot.x + A.x * a + out.x * 1.5, foot.y + 0.07, foot.z + A.z * a + out.z * 1.5, 1.3 + Math.random() * 0.8, 1.7);
+      }
+    }
+    // loudness of rushing water at a listener position (waterfall loud, river soft)
+    waterLoudness(x, z) {
+      let v = 0;
+      if (this.fallsFoot) v = Math.pow(1 - G.clamp(Math.hypot(x - this.fallsFoot.x, z - this.fallsFoot.z) / 120, 0, 1), 2);
+      const q = riverQuery(x, z);
+      if (q && !q.end) v = Math.max(v, 0.28 * (1 - G.clamp((q.d - rv(RIV.hw, q.i)) / 30, 0, 1)));
+      return v;
+    }
+
+    // ---------- the river's water surface: a ribbon from the pool to the pond ----------
+    buildRiver() {
+      const P = W.POND, X = RIV.x, Z = RIV.z;
+      let n = 0;
+      while (n < RIV.n && Math.hypot(X[n] - P.x, Z[n] - P.z) > P.r * 0.61) n++; // the pond's own water takes over
+      n = Math.min(RIV.n, n + 1);
+      const C = 5, pos = new Float32Array(n * C * 3), index = [];
+      this.riverRows = n;
+      this.riverS = new Float32Array(n);
+      for (let i = 0; i < n; i++) {
+        const a = Math.max(0, i - 1), b = Math.min(RIV.n - 1, i + 1);
+        let tx = X[b] - X[a], tz = Z[b] - Z[a];
+        const tl = Math.hypot(tx, tz);
+        tx /= tl; tz /= tl;
+        const half = RIV.hw[i] + 2.2;
+        for (let c = 0; c < C; c++) {
+          const o = (c / (C - 1) * 2 - 1) * half, k = (i * C + c) * 3;
+          pos[k] = X[i] - tz * o; pos[k + 1] = RIV.surf[i] + 0.03; pos[k + 2] = Z[i] + tx * o;
+        }
+        this.riverS[i] = RIV.s[i];
+        if (i < n - 1) for (let c = 0; c < C - 1; c++) {
+          const p0 = i * C + c, p1 = p0 + 1, p2 = p0 + C, p3 = p2 + 1;
+          index.push(p0, p1, p2, p1, p3, p2);
+        }
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage));
+      geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * C * 3), 3).setUsage(THREE.DynamicDrawUsage));
+      geo.setIndex(index);
+      geo.computeBoundingSphere();
+      this.riverBase = Float32Array.from(pos);
+      this.river = new THREE.Mesh(geo, new THREE.MeshPhongMaterial({
+        vertexColors: true, specular: 0x6f9fc0, shininess: 45, transparent: true, opacity: 0.82, flatShading: true,
+      }));
+      this.river.receiveShadow = true;
+      this.scene.add(this.river);
+    }
+    updateRiver(t) {
+      if (!this.river) return;
+      const g = this.river.geometry, p = g.attributes.position.array, col = g.attributes.color.array, base = this.riverBase, C = 5;
+      for (let i = 0; i < this.riverRows; i++) {
+        const s = this.riverS[i], pool = s < 18 ? 1 - s / 18 : 0;
+        for (let c = 0; c < C; c++) {
+          const k = (i * C + c) * 3;
+          p[k + 1] = base[k + 1] + Math.sin(s * 0.45 - t * 2.4 + c * 1.7) * 0.05 + Math.cos(s * 0.21 + t * 1.3 + c) * 0.04 + pool * Math.sin(t * 6 + c * 2 + s) * 0.08;
+          const f = Math.sin(s * 0.35 - t * 2.1 + c * 2.4 + Math.sin(s * 0.11) * 2); // foam streaks drifting downstream
+          const w = Math.min(1, G.smoothstep(0.72, 1, f) * 0.45 + pool * (0.35 + 0.25 * Math.sin(t * 3 + c + s)));
+          col[k] = 0.23 + 0.62 * w; col[k + 1] = 0.63 + 0.3 * w; col[k + 2] = 0.85 + 0.15 * w;
+        }
+      }
+      g.attributes.position.needsUpdate = true;
+      g.attributes.color.needsUpdate = true;
+    }
 
     buildSky() {
       const geo = new THREE.SphereGeometry(1000, 32, 16);
@@ -453,7 +755,7 @@
         for (const s of W.STARS) if (Math.hypot(x - s[0], z - s[1]) < starClear) return false;
         return true;
       };
-      const dry = (x, z, margin) => this.heightAt(x, z) > W.WATER_Y + margin;
+      const dry = (x, z, margin) => this.heightAt(x, z) > Math.max(W.WATER_Y, waterLevel(x, z)) + margin && islandDist(x, z) > 1.5;
       const forest = (x, z) => G.fbm(noiseC, x * 0.012 + 40, z * 0.012 - 13, 2);
       const disc = (R) => {
         const a = rnd() * Math.PI * 2, r = Math.sqrt(rnd()) * R;
@@ -477,7 +779,7 @@
         const [x, z] = disc(140);
         const f = forest(x, z);
         if (rnd() > (f > 0.08 ? 0.6 : 0.07)) continue;
-        if (!dry(x, z, 0.9) || !freeOf(x, z, 12, 26) || corridor(x, z) < 9) continue;
+        if (!dry(x, z, 0.9) || !freeOf(x, z, 12, 26) || corridor(x, z) < 9 || riverEdgeDist(x, z) < 7) continue;
         if (Math.hypot(x - NH.x, z - NH.z) < NH.r * 0.75 || Math.hypot(x - W.POND.x, z - W.POND.z) < W.POND.r + 8) continue;
         if (grid.near(x, z, f > 0.08 ? 10.5 : 13)) continue;
         const y = this.heightAt(x, z) - 0.2;
@@ -500,7 +802,7 @@
         const a = rnd() * Math.PI * 2, r = 152 + rnd() * 75;
         const x = Math.cos(a) * r, z = Math.sin(a) * r;
         const h = this.heightAt(x, z);
-        if (h > 52 || grid.near(x, z, 9)) continue;
+        if (h > 52 || grid.near(x, z, 9) || islandDist(x, z) < 12 || riverEdgeDist(x, z) < 8) continue;
         conifer(big, x, h - 0.3, z, 0.9 + rnd() * 0.5, rnd);
         grid.add(x, z);
       }
@@ -509,7 +811,7 @@
         const [x, z] = disc(138);
         const west = x < -40 && z > 10;
         if (!west && rnd() > 0.35) continue;
-        if (!dry(x, z, 0.3) || !freeOf(x, z, 12, 26) || corridor(x, z) < 9 || grid.near(x, z, 8)) continue;
+        if (!dry(x, z, 0.3) || !freeOf(x, z, 12, 26) || corridor(x, z) < 9 || grid.near(x, z, 8) || riverEdgeDist(x, z) < 5) continue;
         const r = 1.5 + rnd() * 1.8;
         rock(big, x, this.heightAt(x, z), z, r, rnd);
         this.obstacles.push({ x, z, r: r * 1.15, rh: 0, kind: 'rock' });
@@ -587,6 +889,22 @@
         small.add(G.geo.cyl(1, 1, 7), G.M(x, W.WATER_Y + 0.1, z, 0, rnd() * 6, 0, pr, 0.05, pr), 0x4f9a3a, 0.08);
         if (rnd() < 0.4) small.add(G.geo.oct(), G.M(x + 0.2, W.WATER_Y + 0.25, z, 0, 0, 0, 0.22, 0.15, 0.22), 0xff9ccf, 0.05);
         pads++;
+      }
+      // reeds along the river banks
+      for (let i = 0; i < RIV.n - 1; i++) {
+        if (RIV.s[i] < 14 || rnd() > 0.6) continue;
+        const tx = RIV.x[i + 1] - RIV.x[i], tz = RIV.z[i + 1] - RIV.z[i], tl = Math.hypot(tx, tz);
+        for (const side of [-1, 1]) {
+          if (rnd() > 0.5) continue;
+          const o = side * (RIV.hw[i] + rnd() * 2.2 - 0.6);
+          const x = RIV.x[i] - (tz / tl) * o, z = RIV.z[i] + (tx / tl) * o, h = this.heightAt(x, z);
+          if (h < RIV.surf[i] - 0.45 || h > RIV.surf[i] + 0.6) continue;
+          for (let k = 0; k < 3; k++) {
+            const rx = x + (rnd() - 0.5) * 0.8, rz = z + (rnd() - 0.5) * 0.8, rh = 1.2 + rnd() * 1.0;
+            small.add(G.geo.cone(4), G.M(rx, h + rh / 2, rz, (rnd() - 0.5) * 0.2, 0, (rnd() - 0.5) * 0.2, 0.06, rh, 0.06), 0x5c9440, 0.08);
+            if (rnd() < 0.6) small.add(G.geo.cyl(1, 1, 5), G.M(rx, h + rh * 0.75, rz, 0, 0, 0, 0.07, 0.35, 0.07), 0x7a4e2a, 0.05);
+          }
+        }
       }
 
       const bigMesh = big.mesh(G.mat.vc, true, true);
@@ -778,10 +1096,10 @@
       const img = ctx.createImageData(size, size);
       for (let py = 0; py < size; py++) for (let px = 0; px < size; px++) {
         const x = ((px + 0.5) / size * 2 - 1) * range, z = ((py + 0.5) / size * 2 - 1) * range;
-        const h = this.heightAt(x, z), r = Math.hypot(x, z);
+        const h = this.heightAt(x, z), r = Math.hypot(x, z), lvl = Math.max(W.WATER_Y, waterLevel(x, z));
         let rr, gg, bb;
-        if (h < W.WATER_Y) { rr = 64; gg = 158; bb = 214; }
-        else if (h < W.WATER_Y + 0.5) { rr = 226; gg = 208; bb = 150; }
+        if (h < lvl) { rr = 64; gg = 158; bb = 214; }
+        else if (h < lvl + 0.5) { rr = 226; gg = 208; bb = 150; }
         else {
           const k = G.clamp(h / 14, 0, 1);
           rr = 112 + k * 40; gg = 176 + k * 20; bb = 74 + k * 20;
@@ -792,7 +1110,17 @@
       }
       ctx.putImageData(img, 0, 0);
       const toPx = (v) => (v / range * 0.5 + 0.5) * size;
+      if (ISL.ok) { // the island: rock with the big tree on it
+        ctx.fillStyle = 'rgba(118,106,94,0.95)';
+        ctx.fillRect(toPx(ISL.x0), toPx(ISL.z0), toPx(ISL.x1) - toPx(ISL.x0), toPx(ISL.z1) - toPx(ISL.z0));
+        const tree = islandToWorld(0.06, 0, -0.4, new THREE.Vector3());
+        ctx.fillStyle = 'rgba(70,140,55,0.95)';
+        ctx.beginPath();
+        ctx.arc(toPx(tree.x), toPx(tree.z), 15 / range * size * 0.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
       for (const o of this.obstacles) {
+        if (o.kind === 'island') continue;
         ctx.fillStyle = o.kind === 'tree' ? 'rgba(38,92,40,0.85)' : 'rgba(110,105,98,0.9)';
         ctx.beginPath();
         ctx.arc(toPx(o.x), toPx(o.z), Math.max(1.6, (o.kind === 'tree' ? 2.4 : o.r) / range * size * 0.5), 0, Math.PI * 2);
@@ -809,6 +1137,8 @@
 
     update(dt, t, camPos) {
       this.updateWater(t);
+      this.updateRiver(t);
+      this.updateFalls(dt, t, camPos);
       this.sky.position.copy(camPos);
       this.sun.position.copy(camPos).addScaledVector(W.SUN_DIR, 900);
       for (const c of this.clouds) {

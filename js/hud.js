@@ -25,6 +25,8 @@
       goToBed: 'go to sleep', getUp: 'get up',
       goodNight: 'Good night!', napTime: 'Time for a little nap…', goodMorning: 'Good morning!', nightNow: 'Look, it is night now!',
       duskHint: 'It is getting dark – you can go to bed in the hut! 🛏️',
+      fallsFound: 'Splash! You found the Treetop Falls! 🌊',
+      credits: 'Treetop Falls island: 3D model made with Meshy AI (meshy.ai)',
       viewFp: 'View: on the terrace', viewOrbit: 'View: watch the dino',
       soundOn: 'Sound on', soundOff: 'Sound off',
       controls: [
@@ -57,6 +59,8 @@
       goToBed: 'schlafen gehen', getUp: 'aufstehen',
       goodNight: 'Gute Nacht!', napTime: 'Zeit für ein kleines Nickerchen…', goodMorning: 'Guten Morgen!', nightNow: 'Schau, jetzt ist es Nacht!',
       duskHint: 'Es wird dunkel – im Häuschen kannst du ins Bett gehen! 🛏️',
+      fallsFound: 'Platsch! Du hast den Baumhaus-Wasserfall gefunden! 🌊',
+      credits: 'Baumhaus-Insel: 3D-Modell erstellt mit Meshy AI (meshy.ai)',
       viewFp: 'Ansicht: auf der Terrasse', viewOrbit: 'Ansicht: Dino von außen',
       soundOn: 'Ton an', soundOff: 'Ton aus',
       controls: [

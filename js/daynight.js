@@ -316,6 +316,7 @@
       const lamp = G.smoothstep(0.15, 0.7, night);
       for (const l of this.lamps) l.light.intensity = l.max * lamp;
       w.birdVis = 1 - G.smoothstep(0.3, 0.7, night);
+      w.daylight = 1 - night; // waterfall mist etc.
       if (w.volcanoGlow) w.volcanoGlow.material.opacity = 0.55 + 0.4 * night;
       this.zzz.update(dt);
     }
