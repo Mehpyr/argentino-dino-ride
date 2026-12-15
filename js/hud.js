@@ -27,6 +27,12 @@
       duskHint: 'It is getting dark – you can go to bed in the hut! 🛏️',
       fallsFound: 'Splash! You found the Treetop Falls! 🌊',
       climbDown: 'climb down the ladder', climbUp: 'climb up the ladder',
+      petRaptor: 'pet the raptor', befriend: 'make friends with the big raptor', rideRaptor: 'ride the raptor', dismount: 'get off',
+      raptorsSeen: 'Look, a raptor pack! Climb down the ladder to say hello. 🦖',
+      raptorsHello: 'The raptors say hello! Pet them with {key}. The big one is shy – make friends with it! 💛',
+      bigTrust: 'The big raptor trusts you now! Press {key} to ride it. 🦖💛',
+      rideHint: 'W / S run · A / D turn · Shift sprint · Space jump · E get off',
+      touchRideHint: 'Stick: run and turn · ⤒ jump · 🎡 get off',
       groundHint: 'You are on the ground! Explore – the ladder takes you back up. 🪜',
       edgeFoot: 'That is far enough – the mountains are too steep!',
       viewFoot: 'View: watch the kid', viewEyes: 'View: through your eyes',
@@ -35,11 +41,11 @@
       soundOn: 'Sound on', soundOff: 'Sound off',
       controls: [
         ['W A S D', 'walk'], ['Mouse', 'look around'], ['Shift', 'run'], ['Space', 'jump'],
-        ['E', 'wheel / telescope / bed / ladder'], ['A / D', 'steer (at the wheel)'], ['W / S', 'faster / slower (at the wheel)'],
+        ['E', 'wheel / telescope / bed / ladder / raptors'], ['A / D', 'steer (at the wheel)'], ['W / S', 'faster / slower (at the wheel)'],
         ['R', 'dino call'], ['C', 'change view'], ['M', 'sound on / off'], ['Esc', 'pause'],
       ],
       touchControls: [
-        ['Stick', 'walk – steer at the wheel'], ['Swipe', 'look around'], ['🎡', 'wheel / telescope / bed / ladder'],
+        ['Stick', 'walk – steer at the wheel'], ['Swipe', 'look around'], ['🎡', 'wheel / telescope / bed / ladder / raptors'],
         ['＋ －', 'faster / slower'], ['⤒', 'jump'], ['📣', 'dino call'], ['🎥', 'change view'],
       ],
     },
@@ -65,6 +71,12 @@
       duskHint: 'Es wird dunkel – im Häuschen kannst du ins Bett gehen! 🛏️',
       fallsFound: 'Platsch! Du hast den Baumhaus-Wasserfall gefunden! 🌊',
       climbDown: 'die Leiter hinunterklettern', climbUp: 'die Leiter hinaufklettern',
+      petRaptor: 'den Raptor streicheln', befriend: 'mit dem großen Raptor Freundschaft schließen', rideRaptor: 'auf dem Raptor reiten', dismount: 'absteigen',
+      raptorsSeen: 'Schau, ein Raptor-Rudel! Klettere die Leiter hinunter und sag Hallo. 🦖',
+      raptorsHello: 'Die Raptoren sagen Hallo! Streichle sie mit {key}. Der Große ist schüchtern – schließ Freundschaft mit ihm! 💛',
+      bigTrust: 'Der große Raptor vertraut dir jetzt! Drücke {key}, um auf ihm zu reiten. 🦖💛',
+      rideHint: 'W / S laufen · A / D drehen · Shift sprinten · Leertaste springen · E absteigen',
+      touchRideHint: 'Stick: laufen und drehen · ⤒ springen · 🎡 absteigen',
       groundHint: 'Du bist unten am Boden! Schau dich um – die Leiter bringt dich wieder hoch. 🪜',
       edgeFoot: 'Weiter geht es nicht – die Berge sind zu steil!',
       viewFoot: 'Ansicht: Kind von außen', viewEyes: 'Ansicht: mit deinen Augen',
@@ -73,11 +85,11 @@
       soundOn: 'Ton an', soundOff: 'Ton aus',
       controls: [
         ['W A S D', 'laufen'], ['Maus', 'umschauen'], ['Shift', 'rennen'], ['Leertaste', 'springen'],
-        ['E', 'Steuerrad / Fernrohr / Bett / Leiter'], ['A / D', 'lenken (am Steuerrad)'], ['W / S', 'schneller / langsamer (am Steuerrad)'],
+        ['E', 'Steuerrad / Fernrohr / Bett / Leiter / Raptoren'], ['A / D', 'lenken (am Steuerrad)'], ['W / S', 'schneller / langsamer (am Steuerrad)'],
         ['R', 'Dino-Ruf'], ['C', 'Ansicht wechseln'], ['M', 'Ton an / aus'], ['Esc', 'Pause'],
       ],
       touchControls: [
-        ['Stick', 'laufen – am Steuerrad lenken'], ['Wischen', 'umschauen'], ['🎡', 'Steuerrad / Fernrohr / Bett / Leiter'],
+        ['Stick', 'laufen – am Steuerrad lenken'], ['Wischen', 'umschauen'], ['🎡', 'Steuerrad / Fernrohr / Bett / Leiter / Raptoren'],
         ['＋ －', 'schneller / langsamer'], ['⤒', 'springen'], ['📣', 'Dino-Ruf'], ['🎥', 'Ansicht wechseln'],
       ],
     },
@@ -217,9 +229,10 @@
         if (this.toastT <= 0) $('toast').classList.remove('show');
       }
       const key = this.isTouch ? '<span class="key">🎡</span>' : '<span class="key">E</span>';
-      const use = { helm: 'takeWheel', scope: 'useScope', bed: 'goToBed', ladderDown: 'climbDown', ladderUp: 'climbUp' };
+      const use = { helm: 'takeWheel', scope: 'useScope', bed: 'goToBed', ladderDown: 'climbDown', ladderUp: 'climbUp', petRaptor: 'petRaptor', befriend: 'befriend', ride: 'rideRaptor' };
       let html = '';
-      if ((s.mode === 'walk' || s.mode === 'ground') && s.nearest) html = key + ' ' + this.t(use[s.nearest]);
+      if ((s.mode === 'walk' || s.mode === 'ground') && s.nearest) html = key + ' ' + (s.label || this.t(use[s.nearest]));
+      else if (s.mode === 'ride' && s.canDismount) html = key + ' ' + this.t('dismount');
       else if (s.mode === 'helm') html = key + ' ' + this.t('leaveWheel');
       else if (s.mode === 'scope') html = key + ' ' + this.t('leaveScope');
       else if (s.mode === 'sleep' && s.canGetUp) html = key + ' ' + this.t('getUp');
@@ -239,7 +252,7 @@
     }
 
     // heading-up minimap around the focus (the dino, or the kid on foot); the arrow always points up
-    drawMinimap(world, focus, others, bg, range, home) {
+    drawMinimap(world, focus, others, bg, range, home, marks) {
       const ctx = this.mapCtx, S = ctx.canvas.width, R = S / 2, VIEW = focus.kid ? 60 : 85, ppm = (R - 4) / VIEW;
       const k = ppm / (bg.width / (range * 2)), rot = focus.heading + Math.PI;
       ctx.clearRect(0, 0, S, S);
@@ -260,6 +273,15 @@
         ctx.fill();
         ctx.lineWidth = 3;
         ctx.strokeStyle = 'rgba(60,50,30,0.8)';
+        ctx.stroke();
+      }
+      if (marks) for (const m of marks) { // the raptor pack
+        ctx.beginPath();
+        ctx.arc((m.x - focus.x) * ppm, (m.z - focus.z) * ppm, m.r, 0, Math.PI * 2);
+        ctx.fillStyle = m.color;
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = 'rgba(255,255,255,0.85)';
         ctx.stroke();
       }
       if (home) { // your own dino, while you walk around on foot (stays on the map edge when far away)

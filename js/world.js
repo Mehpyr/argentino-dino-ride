@@ -13,6 +13,7 @@
     POND: { x: 58, z: -40, r: 48, depth: -4.2 },
     HILL: { x: -8, z: -100, r: 30, h: 10 },
     NPC_HOME: { x: -58, z: -10, r: 32 },
+    RAPTOR_HOME: { x: -64, z: 76 }, // where the raptor pack starts; from there it roams the whole valley
     VOLCANO: { x: -70, z: -430, top: 135 },
     // "Treetop Falls Hideaway" (3D model made with Meshy AI) in the mountains behind the start.
     // Model space -> world: rotate by rot around Y, scale by k, model origin at (x, z). Its waterfall feeds the river.

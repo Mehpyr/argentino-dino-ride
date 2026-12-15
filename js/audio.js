@@ -353,6 +353,21 @@
       n.connect(f); f.connect(g); g.connect(this.master);
     }
 
+    // raptor chirp: two or three quick rising "tweet" calls (pitch < 1: the big raptor's deeper voice)
+    chirp(pitch, vol) {
+      if (!this.ready || vol < 0.01) return;
+      const t = this.ctx.currentTime + 0.01, n = 2 + ((Math.random() * 2) | 0), f0 = 880 * pitch * (0.9 + Math.random() * 0.2);
+      for (let i = 0; i < n; i++) {
+        const t0 = t + i * 0.1;
+        const o = this.osc('triangle', f0, t0, 0.14);
+        o.frequency.exponentialRampToValueAtTime(f0 * 1.9, t0 + 0.05);
+        o.frequency.exponentialRampToValueAtTime(f0 * 1.25, t0 + 0.1);
+        const g = this.gain(0);
+        this.env(g, t0, 0.13 * vol, 0.008, 0.09);
+        o.connect(g); g.connect(this.master);
+      }
+    }
+
     jump() {
       if (!this.ready) return;
       const t = this.ctx.currentTime + 0.005;

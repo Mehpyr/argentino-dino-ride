@@ -21,7 +21,7 @@ It then starts full-screen from its own icon and also works offline.
 | W A S D / arrows | walk on the terrace |
 | Mouse (click to capture) or drag | look around |
 | Shift / Space | run / jump |
-| E | take / let go of the steering wheel, use the telescope, go to bed / get up, climb the ladder |
+| E | take / let go of the steering wheel, use the telescope, go to bed / get up, climb the ladder, pet / ride raptors |
 | A / D (at the wheel) | steer |
 | W / S (at the wheel) | faster / slower (Stop · Slow · Walk · Fast) |
 | R | dino call (the mama and baby dino answer) |
@@ -43,6 +43,13 @@ It then starts full-screen from its own icon and also works offline.
 - **Rope ladder** on the right side of the terrace (next to the hut, under the little gate with the red
   arrow): press **E** there to climb down to the ground. The dino stops and waits for you. Walk around,
   wade through the river (deep water: you swim) and press **E** near the ladder to climb back up.
+- **Raptor pack**: five little raptors (they reach up to your hip) and one big raptor (a bit taller than you)
+  roam the valley. They are friendly: when you are on foot they come running, nod, hop, tilt their heads and
+  chirp – press **E** to pet them. When your dino walks by, they cheer. At night they sleep (with Zzz).
+- **Riding the big raptor**: it is shy at first. Walk up to it and press **E** three times to make friends
+  (💛💛💛). Then it gets a saddle: press **E** to ride it – **W / S** run, **A / D** turn, **Shift** sprint,
+  **Space** jump, **E** get off (touch: stick, ⤒, 🎡). The pack runs along with you, and from then on your
+  raptor friends follow your dino and wait next to the rope ladder.
 
 ## Day and night
 
@@ -64,7 +71,8 @@ It then starts full-screen from its own icon and also works offline.
 | `js/dino-model.js` | low-poly dino (body, harness, neck, head, tail, legs) |
 | `js/dino-platform.js` | terrace, hut, props, steering wheel, telescope, rope ladder |
 | `js/dino.js` | dino walking, terrain following, leg IK, reins, ladder |
-| `js/player.js` | the kid: on the terrace (walking, collisions, wheel/telescope/bed), climbing, on foot in the valley |
+| `js/raptor-model.js` / `js/raptors.js` | low-poly raptor (feathers, big eyes, leg IK) / the raptor pack: roaming, greeting, trust, riding |
+| `js/player.js` | the kid: on the terrace (walking, collisions, wheel/telescope/bed), climbing, on foot in the valley, riding |
 | `js/hud.js` / `js/main.js` | texts (EN/DE), HUD, minimap, touch controls / game loop, input, NPC dinos |
 | `js/audio.js` | all sounds, synthesized with WebAudio |
 | `manifest.webmanifest`, `sw.js`, `icons/` | app install data, offline cache, app icon (`icons/icon.svg` is the source) |
@@ -76,6 +84,8 @@ It then starts full-screen from its own icon and also works offline.
 - Island and river: `ISLAND` (position, rotation, size) and `RIVER` (points from the waterfall pool to the pond)
   in `G.WORLD`; the river's water level is calculated from the terrain so it always flows downhill.
 - Dino speeds: `GEARS` in `js/main.js`; terrace/hut/wheel/ladder layout: `G.DINO` in `js/dino-model.js`.
+- Raptors: start point `RAPTOR_HOME` in `G.WORLD`; sizes, colours and speeds in `js/raptors.js` (`RaptorPack`,
+  `walkSpeed` / `runSpeed`), how often you have to pet the big one: `TRUST_NEEDED`.
 - Day length: `HOUR_SECONDS` (real seconds per game hour) in `G.DAYNIGHT` in `js/daynight.js`;
   there you also find the start time, nap/wake-up times and the sky colors.
 - URL options: `?lang=de` or `?lang=en`, `?view=orbit`, `?q=low` (no shadows, for slow devices),

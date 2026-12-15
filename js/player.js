@@ -146,6 +146,12 @@
       this.lie = 0; // 0 = standing, 1 = lying in bed
       this.canGetUp = false; // set by the game once the sleep sequence is over
       this.rising = false;
+      this.mount = null; // the raptor you ride
+      this.ride = null; // {t, from, to, on, off}: hopping on, riding, hopping off
+      this.rideYaw = 0;
+      this.raptorPick = null; // set by the game: the raptor you could pet / befriend / ride right now
+      this.extraCircles = []; // raptors, in the way on foot
+      this.petT = 0;
     }
 
     // only from inside the hut, so nobody falls asleep through the wall
@@ -155,8 +161,8 @@
       return Math.hypot(p.x - G.clamp(p.x, B.xMin, B.xMax), p.z - G.clamp(p.z, B.zMin, B.zMax)) < 0.8;
     }
 
-    // on the ladder or walking around on the ground: position and yaw are in world space then
-    get offDino() { return this.mode === 'ground' || this.mode === 'climb'; }
+    // on the ladder, on foot or riding a raptor: position is in world space then (yaw is world space too, except when riding)
+    get offDino() { return this.mode === 'ground' || this.mode === 'climb' || this.mode === 'ride'; }
     worldPos(out) {
       out.copy(this.pos);
       return this.offDino ? out : this.dino.deck.localToWorld(out);
@@ -262,6 +268,64 @@
       return this.depth > SWIM ? lvl - SWIM : g;
     }
 
+    // ---------- riding the big raptor: hop on, sit in the saddle, hop off to its left side ----------
+    startRide(r) {
+      this.mount = r;
+      this.mode = 'ride';
+      this.modeT = 0;
+      this.rideYaw = this.yaw + Math.PI; // the rig turns with the raptor; the avatar faces the rig's +Z
+      this.yaw = Math.PI; // camera keeps looking the same way (rig-local now)
+      this.ride = { t: 0, from: this.pos.clone(), to: new THREE.Vector3(), on: false, off: false };
+      this.vel.set(0, 0, 0);
+      this.vy = 0;
+      this.events.push('ride-on');
+    }
+    endRide() {
+      const m = this.mount, R2 = this.ride, side = 0.75 * m.s + 0.6;
+      R2.off = true;
+      R2.t = 0;
+      R2.from.copy(this.pos);
+      R2.to.set(m.x + Math.cos(m.heading) * side, 0, m.z - Math.sin(m.heading) * side); // the raptor's left
+      R2.to.y = this.standY(R2.to.x, R2.to.z);
+      this.events.push('ride-off');
+    }
+    updateRide(dt, view) {
+      const R2 = this.ride, m = this.mount;
+      const seat = m.seatWorld(this.seatTmp || (this.seatTmp = new THREE.Vector3()));
+      seat.y -= 0.7; // the kid's hips rest on the saddle
+      if (R2.off) {
+        R2.t = Math.min(1, R2.t + dt / 0.45);
+        this.pos.lerpVectors(R2.from, R2.to, G.smoothstep(0, 1, R2.t));
+        this.pos.y += Math.sin(R2.t * Math.PI) * 0.5;
+        if (R2.t >= 1) {
+          this.yaw += this.rideYaw; // rig-local -> world yaw
+          this.rig.rotation.set(0, 0, 0);
+          this.mode = 'ground';
+          this.modeT = 0;
+          this.mount = null;
+          this.ride = null;
+          this.onGround = true;
+          this.events.push('ride-done');
+          return;
+        }
+      } else if (!R2.on) {
+        R2.t = Math.min(1, R2.t + dt / 0.55);
+        this.pos.lerpVectors(R2.from, seat, G.smoothstep(0, 1, R2.t));
+        this.pos.y += Math.sin(R2.t * Math.PI) * 0.8;
+        this.rideYaw = G.dampAngle(this.rideYaw, m.heading, 10, dt);
+        if (R2.t >= 1) R2.on = true;
+      } else {
+        this.pos.copy(seat);
+        this.rideYaw = m.heading;
+      }
+      this.rig.rotation.set(0, this.rideYaw, 0);
+      if (view === 'fp' && this.modeT < 0.9 && !R2.off) {
+        this.yaw = G.dampAngle(this.yaw, Math.PI, 5, dt);
+        this.pitch = G.damp(this.pitch, -0.12, 4, dt);
+      }
+      this.onGround = true;
+    }
+
     // inp: {mx, my, lookX, lookY, jump, run, interact}; camYaw: orbit-camera yaw (deck space on the terrace, world space on foot)
     update(dt, inp, view, camYaw) {
       this.events.length = 0;
@@ -288,11 +352,22 @@
           this.events.push('enter-' + this.nearest);
         }
       } else if (this.mode === 'ground') {
-        const P = this.ladderPath();
-        if (Math.hypot(this.pos.x - P.bot.x, this.pos.z - P.bot.z) < 2.2) this.nearest = 'ladderUp';
-        if (inp.interact && this.nearest) this.startClimb(1);
+        // the rope ladder or a raptor, whichever is closer (relative to how close you need to be)
+        const P = this.ladderPath(), rp = this.raptorPick;
+        const kl = Math.hypot(this.pos.x - P.bot.x, this.pos.z - P.bot.z) / 2.2;
+        const kr = rp ? Math.hypot(this.pos.x - rp.r.x, this.pos.z - rp.r.z) / (rp.kind === 'ride' ? 3.0 : rp.kind === 'befriend' ? 3.7 : 1.6 + rp.r.radius) : 9;
+        if (kl < 1 && kl <= kr) this.nearest = 'ladderUp';
+        else if (kr < 1) this.nearest = rp.kind;
+        if (inp.interact && this.nearest === 'ladderUp') this.startClimb(1);
+        else if (inp.interact && this.nearest === 'ride') this.startRide(rp.r);
+        else if (inp.interact && this.nearest) {
+          this.petT = 0.7;
+          this.events.push('pet');
+        }
       } else if (this.mode === 'climb') {
         // climbing goes by itself
+      } else if (this.mode === 'ride') {
+        if (this.ride.on && !this.ride.off && inp.interact) this.endRide();
       } else if (this.mode === 'sleep') {
         if (this.canGetUp && !this.rising && (inp.interact || inp.jump || Math.abs(inp.mx) + Math.abs(inp.my) > 0.5)) {
           this.rising = true;
@@ -336,6 +411,11 @@
       } else if (this.mode === 'climb') {
         this.modeT += dt;
         this.updateClimb(dt, view);
+      } else if (this.mode === 'ride') {
+        this.modeT += dt;
+        this.vel.set(0, 0, 0);
+        this.vy = 0;
+        this.updateRide(dt, view);
       } else if (this.mode === 'sleep') {
         this.vel.set(0, 0, 0);
         this.vy = 0;
@@ -386,7 +466,7 @@
           this.pos.y = floor; // walking downhill: stay on the ground
           this.vy = 0;
         } else this.onGround = false;
-      } else if (this.mode !== 'sleep' && this.mode !== 'climb') {
+      } else if (this.mode !== 'sleep' && this.mode !== 'climb' && this.mode !== 'ride') {
         this.vy -= GRAV * dt;
         this.pos.y += this.vy * dt;
         if (this.pos.y <= 0) {
@@ -445,6 +525,7 @@
           if (Math.abs(p.x - o.x) < r && Math.abs(p.z - o.z) < r) pushCircle(p, o.x, o.z, r);
         }
         for (const c of legs) pushCircle(p, c.x, c.z, c.r + R);
+        for (const c of this.extraCircles) pushCircle(p, c.x, c.z, c.r + R);
         const rr = Math.hypot(p.x, p.z);
         if (rr > KID_BOUND) {
           p.x *= KID_BOUND / rr;
@@ -455,20 +536,29 @@
     }
 
     animateAvatar(dt) {
-      const u = this.avatar.userData, lie = this.lie, turn = this.yaw + Math.PI;
+      const u = this.avatar.userData, lie = this.lie, turn = this.mode === 'ride' ? 0 : this.yaw + Math.PI;
       // lying on the back, head on the pillow (the rig sits at the pillow while in bed)
       this.avatar.rotation.set((-Math.PI / 2) * lie, turn + G.angleDiff(turn, 0) * lie, 0);
       this.avatar.position.set(0, 0.18 * lie, 1.45 * lie);
       const sw = Math.sin(this.bobPhase) * 0.7 * Math.min(1, this.moveAmt);
-      let lL = sw, lR = -sw;
+      let lL = sw, lR = -sw, spread = 0;
       let aL = -sw * 0.8, aR = sw * 0.8;
       if (this.mode === 'helm') aL = aR = -1.0;
       else if (this.mode === 'scope') aL = aR = -1.1;
       if (!this.onGround) aL = aR = -2.6;
+      if (this.petT > 0) { // reach out to pet a raptor
+        this.petT -= dt;
+        aL = -1.35 + Math.sin(this.petT * 18) * 0.12;
+        aR = -0.3;
+      }
       if (this.mode === 'climb') { // hand over hand, foot after foot
         const c = Math.sin(this.climbPhase);
         aL = -2.75 + c * 0.4; aR = -2.75 - c * 0.4;
         lL = -0.55 + c * 0.45; lR = -0.55 - c * 0.45;
+      } else if (this.mode === 'ride') { // astride the saddle, holding the handle
+        lL = lR = -0.5;
+        spread = 0.55;
+        aL = aR = -1.05;
       } else if (this.mode === 'ground' && this.swim > 0.5) { // swimming: paddle
         const c = Math.sin(this.modeT * 6);
         aL = -1.6 + c * 1.0; aR = -1.6 - c * 1.0;
@@ -476,6 +566,8 @@
       }
       u.legL.rotation.x = G.damp(u.legL.rotation.x, lL, 16, dt);
       u.legR.rotation.x = G.damp(u.legR.rotation.x, lR, 16, dt);
+      u.legL.rotation.z = G.damp(u.legL.rotation.z, spread, 12, dt);
+      u.legR.rotation.z = G.damp(u.legR.rotation.z, -spread, 12, dt);
       u.armL.rotation.x = G.damp(u.armL.rotation.x, aL, 12, dt);
       u.armR.rotation.x = G.damp(u.armR.rotation.x, aR, 12, dt);
       u.head.rotation.x = -this.pitch * 0.5;

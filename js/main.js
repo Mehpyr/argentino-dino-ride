@@ -43,7 +43,7 @@
   // ---------- game state ----------
   const GEARS = [0, 2.2, 4.2, 6.5]; // m/s: stop, slow, walk, fast
   const IDLE = { mx: 0, my: 0, lookX: 0, lookY: 0, jump: false, run: false, interact: false, steer: 0 };
-  let world, dino, mama, baby, dinos, obstacles, player, ai, mapBg, dayNight, total = 0;
+  let world, dino, mama, baby, dinos, obstacles, player, ai, mapBg, dayNight, raptors, total = 0;
   const START_H = params.has('time') ? G.clamp(parseFloat(params.get('time')) || 0, 0, 24) : G.DAYNIGHT.START_HOUR;
   let sleep = null, duskShown = false, fallsShown = false;
   const sfx = new G.SoundFX();
@@ -54,6 +54,10 @@
   const camTarget = new THREE.Vector3(), focusPos = new THREE.Vector3(), actionPos = new THREE.Vector3();
   const kidObs = { x: 0, z: 0, r: 0, rh: 0, kind: 'kid' }; // the kid on foot, for the wild dinos
   const mapFocus = { x: 0, z: 0, heading: 0, kid: true };
+  const raptorCtx = { kid: null, kidOnDino: true, dino: null, dinos: null, night: 0, rideCtl: null, zzz: null };
+  const rideCtl = { throttle: 0, turn: 0, sprint: false, jump: false };
+  const raptorMarks = [];
+  let orbitBase = 0;
   let camTargetInit = false, wasOffDino = false;
   let lastTick = 0, edgeToastT = 0, roarCD = 0, fireT = 0, fireNext = 0, mapT = 0, blockedT = 0, lastX = 0, lastZ = 0;
   const timers = [];
@@ -235,6 +239,7 @@
       const d = r[0], dist = Math.hypot(d.x - dino.x, d.z - dino.z);
       if (dist < 170 && !d.sleeping) after(r[1], () => { d.roar(r[2]); sfx.roar(r[2], G.clamp(1 - dist / 190, 0.12, 0.8)); });
     }
+    raptors.hearRoar(dino.x, dino.z);
   }
   function toggleView() {
     view = view === 'fp' ? 'orbit' : 'fp';
@@ -353,6 +358,7 @@
     fallsShown = false;
     hud.setSleepFade(0);
     for (const d of dinos) { d.sleeping = false; d.sleepAmt = 0; }
+    raptors.reset();
   }
 
   function start() {
@@ -406,7 +412,10 @@
     camTarget.lerp(focusPos, 1 - Math.exp(-(foot !== wasOffDino ? 3 : 14) * dt));
     if (camTarget.distanceTo(focusPos) < 0.5) wasOffDino = foot;
     target.copy(camTarget);
-    const az = dino.heading + Math.PI + orbitYaw, cp = Math.cos(orbitPitch), sp = Math.sin(orbitPitch);
+    // the camera stays behind the dino; when riding a raptor it swings round behind the raptor
+    if (!foot) orbitBase = dino.heading;
+    else if (player.mode === 'ride' && player.mount) orbitBase = G.dampAngle(orbitBase, player.mount.heading, 2.5, dt);
+    const az = orbitBase + Math.PI + orbitYaw, cp = Math.cos(orbitPitch), sp = Math.sin(orbitPitch);
     const vx = Math.sin(az) * cp, vz = Math.cos(az) * cp, want = auto ? 44 : foot ? footDist : orbitDist;
     // move the camera in front of tall trees that would hide the dino
     let dist = want;
@@ -467,9 +476,11 @@
     if (Math.abs(wa - lastTick) > 0.32) { lastTick = wa; sfx.tick(); }
 
     for (const a of ai) a.update(dt);
-    // wild dinos walk around the kid on foot instead of stepping on them
-    kidObs.r = player.mode === 'ground' ? 0.7 : 0;
-    if (kidObs.r) { kidObs.x = player.pos.x; kidObs.z = player.pos.z; }
+    // wild dinos walk around the kid on foot (or the raptor you ride) instead of stepping on them
+    const rider = player.mode === 'ride' ? player.mount : null;
+    kidObs.r = player.mode === 'ground' ? 0.7 : rider ? 1.0 : 0;
+    if (player.mode === 'ground') { kidObs.x = player.pos.x; kidObs.z = player.pos.z; }
+    else if (rider) { kidObs.x = rider.x; kidObs.z = rider.z; }
     for (const d of dinos) d.update(dt, time, world, obstacles);
     for (const d of dinos) {
       if (d.sleepAmt < 0.7) continue;
@@ -479,6 +490,21 @@
         dayNight.zzz.emit(d.headW.x, d.headW.y + 1.0 * d.s, d.headW.z, 1.3 * d.s + 0.4);
       }
     }
+
+    // the raptor pack (the one you ride follows your stick / keys)
+    const riding = playing && !!rider && player.ride.on && !player.ride.off;
+    rideCtl.throttle = I.my;
+    rideCtl.turn = I.mx;
+    rideCtl.sprint = I.run;
+    rideCtl.jump = I.jump;
+    raptorCtx.kid = player.mode === 'ground' ? player.pos : null;
+    raptorCtx.kidOnDino = !player.offDino || player.mode === 'climb';
+    raptorCtx.night = dayNight.night;
+    raptorCtx.rideCtl = riding ? rideCtl : null;
+    raptorCtx.zzz = dayNight.zzz;
+    raptors.update(dt, time, raptorCtx);
+    player.raptorPick = playing && player.mode === 'ground' ? raptors.pick(player.pos.x, player.pos.z, player.yaw) : null;
+    raptors.circles(player.extraCircles);
 
     const fpView = state !== 'start' && view === 'fp';
     if (!fpView) updateOrbit(dt, I, state === 'start');
@@ -497,9 +523,37 @@
       } else if (ev === 'climb-down') { setGear(0, true); sfx.step(); } // the dino waits while you are away
       else if (ev === 'off-ladder') { sfx.step(); hud.toast(hud.t('groundHint'), 5); }
       else if (ev === 'climb-up' || ev === 'on-deck') sfx.step();
+      else if (ev === 'pet') { if (player.raptorPick) raptors.pet(player.raptorPick.r); }
+      else if (ev === 'ride-on') {
+        raptors.mount(player.mount);
+        sfx.jump();
+        hud.toast(hud.t(hud.isTouch ? 'touchRideHint' : 'rideHint'), 5);
+      } else if (ev === 'ride-off') sfx.jump();
+      else if (ev === 'ride-done') { raptors.dismount(); sfx.step(); }
       else sfx.clunk();
       if (ev === 'enter-helm') hud.toast(hud.t(hud.isTouch ? 'touchHelmHint' : 'helmHint'), 4);
     }
+    // what the raptors did this frame (including the reactions to petting)
+    for (const e of raptors.events) {
+      if (e.type === 'chirp') {
+        activeCam().getWorldPosition(tmpV);
+        const vol = G.clamp(1 - Math.hypot(tmpV.x - e.r.x, tmpV.z - e.r.z) / 45, 0, 1) * (e.r.big ? 0.9 : 0.65);
+        if (state === 'play') sfx.chirp(e.pitch, vol);
+      } else if (e.type === 'step' || e.type === 'land') {
+        const r = e.r, gy = world.heightAt(r.x, r.z), lvl = world.waterLevelAt(r.x, r.z), water = gy < lvl - 0.1;
+        sfx.thump(e.type === 'land' ? 0.3 : 0.14, water);
+        if (water) world.ripples.emit(r.x, lvl + 0.06, r.z, 0.8, 1.2);
+        else if (e.type === 'land' || Math.abs(r.speed) > 4) world.puffs.emit(r.x, gy + 0.15, r.z, 0.35, 0, 0.6, 0, 0.6);
+      } else if (e.type === 'seen') hud.toast(hud.t('raptorsSeen'), 6);
+      else if (e.type === 'meet') hud.toast(hud.t('raptorsHello').replace('{key}', hud.isTouch ? '🎡' : 'E'), 7);
+      else if (e.type === 'trust') sfx.chime();
+      else if (e.type === 'trusted') {
+        sfx.fanfare();
+        world.sparkles.burst(e.r.x, e.r.y + 1.6, e.r.z, 50, 5, [0xffe066, 0xffffff, 0xff7eb6], 1.2, 3);
+        hud.toast(hud.t('bigTrust').replace('{key}', hud.isTouch ? '🎡' : 'E'), 6);
+      }
+    }
+    raptors.events.length = 0;
     // where the action is: your dino, or you when you are down on the ground
     const kid = player.offDino;
     if (kid) player.worldPos(actionPos);
@@ -516,6 +570,7 @@
     }
     if (playing && dino.atEdge && edgeToastT <= 0) { hud.toast(hud.t('edge'), 3); edgeToastT = 6; }
     if (playing && player.atEdge && player.mode === 'ground' && edgeToastT <= 0) { hud.toast(hud.t('edgeFoot'), 3); edgeToastT = 6; }
+    if (riding && rider.atEdge && edgeToastT <= 0) { hud.toast(hud.t('edgeFoot'), 3); edgeToastT = 6; }
     const moved = Math.hypot(dino.x - lastX, dino.z - lastZ) / dt;
     lastX = dino.x;
     lastZ = dino.z;
@@ -563,15 +618,18 @@
       fpCam.fov = G.damp(fpCam.fov, fovT, 8, dt);
       fpCam.updateProjectionMatrix();
     }
-    hud.update(dt, { mode: playing ? player.mode : 'none', nearest: player.nearest, canGetUp: player.canGetUp, gear, steer: dino.ctl.steer, view: fpView ? 'fp' : 'orbit' });
+    const label = player.nearest === 'befriend' ? hud.t('befriend') + ' ' + raptors.heartsText() : null;
+    hud.update(dt, { mode: playing ? player.mode : 'none', nearest: player.nearest, label, canDismount: riding, canGetUp: player.canGetUp, gear, steer: dino.ctl.steer, view: fpView ? 'fp' : 'orbit' });
     hud.setClock(dayNight.timeText(), dayNight.icon());
     mapT -= dt;
     if (mapT <= 0 && state !== 'start') {
       mapT = 1 / 20;
+      raptors.marks(raptorMarks);
       if (kid) {
-        mapFocus.x = actionPos.x; mapFocus.z = actionPos.z; mapFocus.heading = player.yaw + Math.PI; mapFocus.kid = true;
-        hud.drawMinimap(world, mapFocus, [mama, baby], mapBg, 170, dino);
-      } else hud.drawMinimap(world, dino, [mama, baby], mapBg, 170);
+        mapFocus.x = actionPos.x; mapFocus.z = actionPos.z; mapFocus.kid = true;
+        mapFocus.heading = player.mode === 'ride' ? player.mount.heading : player.yaw + Math.PI;
+        hud.drawMinimap(world, mapFocus, [mama, baby], mapBg, 170, dino, raptorMarks);
+      } else hud.drawMinimap(world, dino, [mama, baby], mapBg, 170, null, raptorMarks);
     }
   }
 
@@ -596,6 +654,9 @@
     player.world = world;
     player.dinos = dinos;
     ai = [new WanderAI(mama, W.NPC_HOME, null), new WanderAI(baby, W.NPC_HOME, mama)];
+    raptors = new G.RaptorPack(scene, world);
+    raptorCtx.dino = dino;
+    raptorCtx.dinos = dinos;
     dayNight = new G.DayNight({ scene, world, hemi, sun, moon: moonLight, lamps: dino.lamps });
     mapBg = world.makeMapCanvas(170, 256);
     total = world.stars.length;
@@ -614,7 +675,13 @@
     get state() { return state; },
     get world() { return world; }, get dino() { return dino; }, get player() { return player; },
     get mama() { return mama; }, get baby() { return baby; }, get ai() { return ai; }, get obstacles() { return obstacles; }, get sfx() { return sfx; },
-    get dayNight() { return dayNight; }, get sleeping() { return !!sleep; },
+    get dayNight() { return dayNight; }, get sleeping() { return !!sleep; }, get raptors() { return raptors; },
+    // debug: put the kid on foot at a world position
+    kidAt: (x, z) => {
+      if (player.mode !== 'ground') { world.scene.attach(player.rig); player.rig.rotation.set(0, 0, 0); player.mode = 'ground'; player.mount = null; player.ride = null; }
+      player.pos.set(x, world.heightAt(x, z), z);
+      player.vel.set(0, 0, 0);
+    },
     setTime: (h) => dayNight.setHours(h),
     advance: (sec, h) => { h = h || 1 / 30; for (let t = 0; t < sec; t += h) step(h); },
     start, pause, setGear: (g) => setGear(g), toggleView, roar: () => doRoar(true),
