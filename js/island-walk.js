@@ -1,0 +1,183 @@
+/* Argentino – Dino Ride · walking on the treetop island.
+   The island's triangles are sampled into a grid of 25 cm columns; each column remembers where something solid is
+   (rock, wood, a step ...). The kid stands on fairly flat tops, climbs stairs (big steps only onto flat treads),
+   walks up gentle slopes, never walks into walls or under things that are too low and never drops off high ledges.
+   Pure maths (no three.js) so the tests can run the very same rules. */
+(function (root) {
+  'use strict';
+  const CELL = 0.25;
+  const STEP = 0.5; // highest step up (onto a flat tread)
+  const SLOPE = 0.3; // highest step up from one 25 cm column to the next on sloped ground (about 50 degrees)
+  const DROP = 1.45; // deepest step down (also lets you climb back down where you jumped up)
+  const HEAD = 1.3; // room the kid needs above the floor
+  const GAP = 0.35; // samples closer than this belong to the same solid piece
+  const R = 0.24; // the kid's size (radius)
+
+  class IslandWalk {
+    // ground(x, z): terrain height (the floor where the island is not)
+    constructor(x0, z0, x1, z1, ground) {
+      this.x0 = x0; this.z0 = z0; this.x1 = x1; this.z1 = z1;
+      this.nx = Math.ceil((x1 - x0) / CELL);
+      this.nz = Math.ceil((z1 - z0) / CELL);
+      this.ground = ground;
+      this.cols = new Array(this.nx * this.nz); // [lo, hi, flat, water, lo, hi, ...] while building
+      this.fl = null;
+      this.cand = [];
+    }
+    cell(x, z) {
+      const i = Math.floor((x - this.x0) / CELL), j = Math.floor((z - this.z0) / CELL);
+      return i < 0 || j < 0 || i >= this.nx || j >= this.nz ? -1 : j * this.nx + i;
+    }
+    // pos: non-indexed triangles (9 numbers each), world space. water(t): is triangle t a water surface?
+    add(pos, water, solidOnly) {
+      for (let t = 0, o = 0; o < pos.length; t++, o += 9) {
+        const ax = pos[o], ay = pos[o + 1], az = pos[o + 2];
+        const ux = pos[o + 3] - ax, uy = pos[o + 4] - ay, uz = pos[o + 5] - az;
+        const vx = pos[o + 6] - ax, vy = pos[o + 7] - ay, vz = pos[o + 8] - az;
+        const cx = uy * vz - uz * vy, cy = uz * vx - ux * vz, cz = ux * vy - uy * vx, cl = Math.hypot(cx, cy, cz);
+        if (cl < 1e-9) continue;
+        const ny = solidOnly ? -1 : Math.abs(cy / cl), w = water ? (water(t) ? 1 : 0) : 0; // -1: never a floor (railings ...)
+        const L = Math.max(Math.hypot(ux, uy, uz), Math.hypot(vx, vy, vz), Math.hypot(vx - ux, vy - uy, vz - uz));
+        const n = Math.max(1, Math.ceil(L / (CELL * 0.5)));
+        for (let i = 0; i <= n; i++) for (let j = 0; j <= n - i; j++) {
+          const a = i / n, b = j / n;
+          this.sample(ax + ux * a + vx * b, ay + uy * a + vy * b, az + uz * a + vz * b, ny, w);
+        }
+      }
+    }
+    sample(x, y, z, ny, w) {
+      const c = this.cell(x, z);
+      if (c < 0) return;
+      let v = this.cols[c];
+      if (!v) v = this.cols[c] = [];
+      for (let k = 0; k < v.length; k += 4) {
+        if (y < v[k] - GAP || y > v[k + 1] + GAP) continue;
+        if (y < v[k]) v[k] = y;
+        if (y > v[k + 1] + 0.06) { v[k + 2] = ny; v[k + 3] = w; } // a new top
+        else if (y > v[k + 1] - 0.06) { v[k + 2] = Math.max(v[k + 2], ny); if (w) v[k + 3] = 1; }
+        if (y > v[k + 1]) v[k + 1] = y;
+        return;
+      }
+      v.push(y, y, ny, w);
+    }
+    // merge touching pieces and list the floors of every column: [height, flatness, water, ...]
+    finish() {
+      this.fl = new Array(this.nx * this.nz);
+      const merged = new Array(this.cols.length);
+      for (let c = 0; c < this.cols.length; c++) {
+        const v = this.cols[c];
+        let iv = [];
+        if (v) {
+          for (let k = 0; k < v.length; k += 4) iv.push([v[k], v[k + 1], v[k + 2], v[k + 3]]);
+          iv.sort((p, q) => p[0] - q[0]);
+          const m = [];
+          for (const p of iv) {
+            const last = m[m.length - 1];
+            if (last && p[0] <= last[1] + GAP) {
+              if (p[1] > last[1] + 0.06) { last[2] = p[2]; last[3] = p[3]; } else if (p[1] > last[1] - 0.06) { last[2] = Math.max(last[2], p[2]); last[3] = last[3] || p[3]; }
+              last[1] = Math.max(last[1], p[1]);
+            } else m.push(p);
+          }
+          iv = m;
+        }
+        merged[c] = iv;
+      }
+      // a column that only catches the very edge of a flat tread (its side face) is still part of that tread
+      const edge = [];
+      for (let c = 0; c < merged.length; c++) {
+        const i = c % this.nx, j = (c / this.nx) | 0;
+        for (const p of merged[c]) {
+          if (p[2] >= 0.55 || p[2] < 0) continue;
+          for (let d = 0; d < 4; d++) {
+            const ni = i + (d === 0 ? 1 : d === 1 ? -1 : 0), nj = j + (d === 2 ? 1 : d === 3 ? -1 : 0);
+            if (ni < 0 || nj < 0 || ni >= this.nx || nj >= this.nz) continue;
+            if (merged[nj * this.nx + ni].some((q) => q[2] >= 0.85 && Math.abs(q[1] - p[1]) < 0.06)) { edge.push(p); break; }
+          }
+        }
+      }
+      for (const p of edge) p[2] = 0.86;
+      for (let c = 0; c < merged.length; c++) {
+        let iv = merged[c];
+        this.cols[c] = iv.length ? Float32Array.from([].concat(...iv)) : null;
+        const i = c % this.nx, j = (c / this.nx) | 0;
+        const g = this.ground(this.x0 + (i + 0.5) * CELL, this.z0 + (j + 0.5) * CELL), out = [];
+        const under = iv.some((p) => p[1] < g - 0.2); // something is buried here: this is under the island, not open ground
+        iv = iv.filter((p) => p[1] >= g - 0.2);
+        if (!under && (!iv.length || iv[0][0] > g + HEAD)) out.push(g, 1, 0);
+        for (let k = 0; k < iv.length; k++) {
+          if (iv[k][2] < 0.55) continue; // too steep to stand on
+          const h = Math.max(iv[k][1], g), above = k + 1 < iv.length ? iv[k + 1][0] : Infinity;
+          if (above - h > HEAD) out.push(h, iv[k][2], iv[k][3]);
+        }
+        this.fl[c] = out.length ? Float32Array.from(out) : null;
+      }
+    }
+    // the floor under the kid: the highest one at most STEP above the feet (NaN: none / outside)
+    floor(x, z, y) {
+      const c = this.cell(x, z);
+      if (c < 0) return NaN;
+      const f = this.fl[c];
+      let best = NaN;
+      if (f) for (let k = 0; k < f.length; k += 3) if (f[k] <= y + STEP && !(f[k] <= best)) best = f[k];
+      return best;
+    }
+    water(x, z, h) {
+      const c = this.cell(x, z), f = c < 0 ? null : this.fl[c];
+      if (f) for (let k = 0; k < f.length; k += 3) if (Math.abs(f[k] - h) < 0.01) return f[k + 2] > 0;
+      return false;
+    }
+    // where would feet at height y end up when stepping into (x, z)? NaN: blocked
+    pick(x, z, y) {
+      const c = this.cell(x, z);
+      if (c < 0) return this.ground(x, z);
+      const f = this.fl[c];
+      let best = NaN;
+      if (f) for (let k = 0; k < f.length; k += 3) {
+        const rise = f[k] - y, up = f[k + 1] >= 0.85 ? STEP : SLOPE;
+        if (rise <= up && -rise <= DROP && !(f[k] <= best)) best = f[k];
+      }
+      return best;
+    }
+    // can the kid (feet at y) move to (nx, nz)? returns the new floor height, NaN if blocked
+    move(x, z, y, nx, nz) {
+      const h = this.pick(nx, nz, y);
+      if (h !== h) return NaN;
+      // the kid's body: points around the new spot must be passable at about the same height
+      for (let k = 0; k < 4; k++) {
+        const ox = k === 0 ? R : k === 1 ? -R : 0, oz = k === 2 ? R : k === 3 ? -R : 0;
+        const e = this.pick(nx + ox, nz + oz, Math.max(y, h));
+        if (e !== e || e > h + STEP) return NaN;
+      }
+      return h;
+    }
+    // tests: every floor you can reach from a start, walking cell to cell with the very same rules
+    reach(sx, sz, sy) {
+      const seen = new Map(), q = [], key = (c, h) => c * 4096 + Math.round(h * 20);
+      const s = this.cell(sx, sz);
+      if (s < 0) return seen;
+      q.push(s, sy);
+      seen.set(key(s, sy), sy);
+      for (let qi = 0; qi < q.length; qi += 2) {
+        const c = q[qi], h = q[qi + 1], i = c % this.nx, j = (c / this.nx) | 0;
+        const x = this.x0 + (i + 0.5) * CELL, z = this.z0 + (j + 0.5) * CELL;
+        for (let d = 0; d < 8; d++) {
+          const di = [1, -1, 0, 0, 1, 1, -1, -1][d], dj = [0, 0, 1, -1, 1, -1, 1, -1][d];
+          const ni = i + di, nj = j + dj;
+          if (ni < 0 || nj < 0 || ni >= this.nx || nj >= this.nz) continue;
+          const nh = this.move(x, z, h, x + di * CELL, z + dj * CELL);
+          if (nh !== nh) continue;
+          const nc = nj * this.nx + ni, k = key(nc, nh);
+          if (seen.has(k)) continue;
+          seen.set(k, nh);
+          q.push(nc, nh);
+        }
+      }
+      return seen;
+    }
+  }
+  IslandWalk.CELL = CELL;
+  IslandWalk.STEP = STEP;
+  IslandWalk.HEAD = HEAD;
+  if (typeof module !== 'undefined' && module.exports) module.exports = IslandWalk;
+  else root.G.IslandWalk = IslandWalk;
+})(this);

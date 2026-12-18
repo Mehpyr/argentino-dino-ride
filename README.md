@@ -25,7 +25,8 @@ It then starts full-screen from its own icon and also works offline.
 | W A S D / arrows | walk on the terrace |
 | Mouse (click to capture) or drag | look around |
 | Shift / Space | run / jump |
-| E | take / let go of the steering wheel, use the telescope, go to bed / get up, climb the ladder, pet / ride raptors, jam with the hill band |
+| E | take / let go of the steering wheel, use the telescope, go to bed / get up, climb the ladder, pet / ride raptors, jam with the hill band, take the telescope on Treetop Island |
+| T (touch: 🔭) | look through your own telescope – once you have taken it from the top of Treetop Island (E or T stops) |
 | A S D (← ↓ →) while jamming | toot / boom / tok (also J K L or 1 2 3; Space = boom; E stops) |
 | A / D (at the wheel) | steer |
 | W / S (at the wheel) | faster / slower (Stop · Slow · Walk · Fast) |
@@ -38,8 +39,15 @@ It then starts full-screen from its own icon and also works offline.
 - Valley surrounded by mountains, with a volcano in the distance, a pond to wade through,
   a lookout hill, araucaria forests, rocks, flowers and flying pterosaurs.
 - **Treetop Falls** behind the start (turn around!): a rock island with a giant tree, tree huts and a slide
-  at the foot of the mountains. Its waterfall feeds a shallow river that winds down to the pond. The dino
-  can wade through the river and stand right under the waterfall.
+  at the foot of the mountains, facing the valley. Its water springs from the rock right above the garden and
+  tumbles down in six small waterfalls – from basin to basin, into the garden pool and over the rim – into a
+  shallow river that winds down to the pond. The dino can wade through the river up to the island; on foot you
+  can walk right up to the falls.
+- **Climbing Treetop Island** (on foot): stone stairs lead from the meadow up to the garden, the island's own
+  stone stairs up to the terraces, and a wooden spiral staircase on the west side up to both tree house decks
+  (rope bridges at the top). Every path up to the treehouse can be walked; railings and the falls keep you safe.
+- **The telescope at the very top**: on the upper deck it stands on a little lookout step. Press **E** to take it
+  – from then on **T** (or 🔭) lets you look through it wherever you walk, on foot or on your dino's terrace.
 - 10 stars with light beacons and a minimap; collecting all of them starts a firework.
 - A wild mama dino and her baby wander around their meadow.
 - On the dino: terrace with railing, steering wheel with speed lever and reins to the
@@ -80,8 +88,9 @@ It then starts full-screen from its own icon and also works offline.
 
 | File | Content |
 | --- | --- |
-| `js/world.js` | terrain, pond, river, waterfall, sky, plants, rocks, volcano, stars, birds, particles |
+| `js/world.js` | terrain, pond, river, sky, plants, rocks, volcano, stars, birds, particles, placing the island |
 | `js/models/treetop-falls.js` | the Treetop Falls island (Meshy AI model, reduced to ~20k triangles and painted) |
+| `js/island-parts.js` / `js/island-walk.js` | the island's stairs, spiral staircase, rope bridges, cascade and telescope / walking on the island (stairs, decks, railings) |
 | `js/daynight.js` | day/night cycle: sun, moon, night sky, fireflies, lanterns, sleeping Zzz |
 | `js/dino-model.js` | low-poly dino (body, harness, neck, head, tail, legs) |
 | `js/dino-platform.js` | terrace, hut, props, steering wheel, telescope, rope ladder |
@@ -97,8 +106,10 @@ It then starts full-screen from its own icon and also works offline.
 ## Tweaking
 
 - Star positions: `G.WORLD.STARS` in `js/world.js` (`TOUR` keeps a tree-free route through them).
-- Island and river: `ISLAND` (position, rotation, size) and `RIVER` (points from the waterfall pool to the pond)
-  in `G.WORLD`; the river's water level is calculated from the terrain so it always flows downhill.
+- Island and river: `ISLAND` (position, rotation, size, `squash` = how much lower the rock is) and `RIVER`
+  (points from the falls to the pond) in `G.WORLD`; the river's water level is calculated from the terrain so it
+  always flows downhill. Stairs, spiral staircase, bridges, the six falls and the telescope: `L` in
+  `js/island-parts.js`; step height, slopes and headroom for walking: the constants in `js/island-walk.js`.
 - Dino speeds: `GEARS` in `js/main.js`; terrace/hut/wheel/ladder layout: `G.DINO` in `js/dino-model.js`.
 - Raptors: start point `RAPTOR_HOME` in `G.WORLD`; sizes, colours and speeds in `js/raptors.js` (`RaptorPack`,
   `walkSpeed` / `runSpeed`), how often you have to pet the big one: `TRUST_NEEDED`.

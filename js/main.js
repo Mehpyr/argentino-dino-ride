@@ -45,7 +45,7 @@
   const IDLE = { mx: 0, my: 0, lookX: 0, lookY: 0, jump: false, run: false, interact: false, steer: 0 };
   let world, dino, mama, baby, dinos, obstacles, player, ai, mapBg, dayNight, raptors, band, total = 0;
   const START_H = params.has('time') ? G.clamp(parseFloat(params.get('time')) || 0, 0, 24) : G.DAYNIGHT.START_HOUR;
-  let sleep = null, duskShown = false, fallsShown = false;
+  let sleep = null, duskShown = false, fallsShown = false, isleShown = false, spyReq = false;
   const sfx = new G.SoundFX();
   let state = 'loading'; // loading | start | play | pause | win
   let view = params.get('view') === 'orbit' ? 'orbit' : 'fp';
@@ -144,6 +144,7 @@
       gearDown: (pressed.KeyS || 0) + (pressed.ArrowDown || 0) + (touch.take('slower') ? 1 : 0),
       roar: !!pressed.KeyR || touch.take('roar'),
       view: !!(pressed.KeyC || pressed.KeyV) || touch.take('view'),
+      spy: !!pressed.KeyT,
       mute: !!pressed.KeyM,
     };
     // on touch, flicking the stick up/down at the wheel changes the speed
@@ -372,7 +373,40 @@
     for (const d of dinos) { d.sleeping = false; d.sleepAmt = 0; }
     raptors.reset();
     band.reset();
+    resetTelescope();
     applyViewOffset();
+  }
+  // the telescope from the top of the treetop island: back on its tripod
+  function resetTelescope() {
+    const ts = world.isle && world.isle.telescope;
+    if (ts) { ts.taken = false; ts.scope.visible = true; }
+    isleShown = false;
+    spyReq = false;
+    $('btn-spy').classList.add('hidden');
+  }
+  // look through your telescope (T / 🔭): wherever you walk, on foot or on the terrace
+  function toggleSpy() {
+    if (!player.spyglass || band.jam) return;
+    if (player.spying) { player.spying = false; sfx.clunk(); }
+    else if (player.mode === 'ground' || player.mode === 'walk') {
+      player.spying = true;
+      player.pitch = 0.04;
+      sfx.clunk();
+    }
+  }
+  function takeTelescope() {
+    const ts = world.isle && world.isle.telescope;
+    if (!ts || ts.taken) return;
+    ts.taken = true;
+    ts.scope.visible = false;
+    player.spyglass = true;
+    player.spying = true; // have a first look right away: out over the valley
+    player.yaw = 0;
+    player.pitch = 0.04;
+    $('btn-spy').classList.remove('hidden');
+    sfx.chime();
+    world.sparkles.burst(ts.x, ts.y + 1.3, ts.z, 24, 2.5, [0xffe066, 0xffffff], 0.8, 4);
+    hud.toast(hud.t('scopeTaken').replace('{key}', hud.isTouch ? '🔭' : 'T'), 7);
   }
 
   function start() {
@@ -394,6 +428,7 @@
   $('play').addEventListener('click', start);
   $('btn-help').addEventListener('click', () => { if (state === 'play') pause(); });
   $('btn-view').addEventListener('click', () => { if (state === 'play') toggleView(); });
+  $('btn-spy').addEventListener('click', () => { if (state === 'play') spyReq = true; });
   $('btn-roar').addEventListener('click', () => { if (state === 'play') doRoar(); });
   $('btn-sound').addEventListener('click', toggleMute);
   $('btn-keep').addEventListener('click', () => { hud.showWin(false); state = 'play'; lock(); });
@@ -406,7 +441,8 @@
   });
 
   // ---------- cameras ----------
-  const activeCam = () => (state === 'start' || state === 'loading' || view === 'orbit' || (band && band.jam) ? orbitCam : fpCam);
+  let debugCam = null; // tests: look from a fixed point (game.cam)
+  const activeCam = () => (state === 'start' || state === 'loading' || (view === 'orbit' && !(player && player.spying)) || (band && band.jam) || debugCam ? orbitCam : fpCam);
   function applyViewOffset() {
     const w = window.innerWidth, h = window.innerHeight;
     if (state === 'start' && w > 760) orbitCam.setViewOffset(w, h, -w * 0.17, 0, w, h);
@@ -502,7 +538,9 @@
     if (playing && !jamming) {
       if (inp.view) toggleView();
       if (inp.roar) doRoar();
+      if (inp.spy || spyReq) toggleSpy();
     }
+    spyReq = false;
     if (playing && jamming && inp.interact) band.stop();
     if (inp.mute) toggleMute();
     if (playing) {
@@ -561,9 +599,15 @@
     player.jamSpot = band.jam ? band.spot : null;
     player.jamBeat = band.beat;
 
-    const fpView = state !== 'start' && view === 'fp' && !band.jam;
+    const fpView = state !== 'start' && (view === 'fp' || player.spying) && !band.jam;
     if (band.jam) updateJamCam(dt);
     else if (!fpView) updateOrbit(dt, I, state === 'start');
+    if (debugCam) {
+      orbitCam.position.fromArray(debugCam.p);
+      orbitCam.lookAt(debugCam.t[0], debugCam.t[1], debugCam.t[2]);
+    }
+    // on foot at the treetop island you walk on its paths, stairs and decks (the grid is built the first time)
+    player.islandWalk = player.mode === 'ground' && world.nearIsland(player.pos.x, player.pos.z, 14) ? world.islandWalk() : null;
     player.update(dt, I, fpView ? 'fp' : 'orbit', fpView ? 0 : camYaw());
     for (const ev of player.events) {
       if (ev === 'step' || ev === 'land' || ev === 'rung') sfx.step();
@@ -594,6 +638,8 @@
           unlock();
         }
       } else if (ev === 'band-asleep') hud.toast(hud.t('bandAsleep'), 4);
+      else if (ev === 'take-scope') takeTelescope();
+      else if (ev === 'spy-off') sfx.clunk();
       else sfx.clunk();
       if (ev === 'enter-helm') hud.toast(hud.t(hud.isTouch ? 'touchHelmHint' : 'helmHint'), 4);
     }
@@ -656,6 +702,11 @@
       fallsShown = true;
       hud.toast(hud.t('fallsFound'), 4);
     }
+    // first steps up the treetop island
+    if (playing && !isleShown && player.mode === 'ground' && player.isleFloor !== undefined && player.isleFloor > world.heightAt(player.pos.x, player.pos.z) + 1) {
+      isleShown = true;
+      hud.toast(hud.t('isleHint'), 6);
+    }
     if (playing && dino.atEdge && edgeToastT <= 0) { hud.toast(hud.t('edge'), 3); edgeToastT = 6; }
     if (playing && player.atEdge && player.mode === 'ground' && edgeToastT <= 0) { hud.toast(hud.t('edgeFoot'), 3); edgeToastT = 6; }
     if (riding && rider.atEdge && edgeToastT <= 0) { hud.toast(hud.t('edgeFoot'), 3); edgeToastT = 6; }
@@ -701,13 +752,13 @@
 
     player.avatar.visible = cam === orbitCam;
     dino.hands.visible = player.mode === 'helm' && cam === fpCam;
-    const fovT = player.mode === 'scope' && fpView ? 18 : 70;
+    const fovT = (player.mode === 'scope' || player.spying) && fpView ? 18 : 70;
     if (Math.abs(fpCam.fov - fovT) > 0.05) {
       fpCam.fov = G.damp(fpCam.fov, fovT, 8, dt);
       fpCam.updateProjectionMatrix();
     }
     const label = player.nearest === 'befriend' ? hud.t('befriend') + ' ' + raptors.heartsText() : null;
-    hud.update(dt, { mode: playing ? (band.jam ? 'jam' : player.mode) : 'none', nearest: player.nearest, label, canDismount: riding, canGetUp: player.canGetUp, gear, steer: dino.ctl.steer, view: fpView ? 'fp' : 'orbit' });
+    hud.update(dt, { mode: playing ? (band.jam ? 'jam' : player.spying ? 'spy' : player.mode) : 'none', nearest: player.nearest, label, canDismount: riding, canGetUp: player.canGetUp, gear, steer: dino.ctl.steer, view: fpView ? 'fp' : 'orbit' });
     hud.setClock(dayNight.timeText(), dayNight.icon());
     mapT -= dt;
     if (mapT <= 0 && state !== 'start') {
@@ -756,6 +807,7 @@
     hud.setReady();
     step(1 / 60);
     frame();
+    setTimeout(() => world.islandWalk(), 1500); // prepare walking on the treetop island while the menu shows
     if (params.has('autostart')) start();
   }
   setTimeout(init, 30);
@@ -766,11 +818,13 @@
     get world() { return world; }, get dino() { return dino; }, get player() { return player; },
     get mama() { return mama; }, get baby() { return baby; }, get ai() { return ai; }, get obstacles() { return obstacles; }, get sfx() { return sfx; },
     get dayNight() { return dayNight; }, get sleeping() { return !!sleep; }, get raptors() { return raptors; }, get band() { return band; },
-    // debug: put the kid on foot at a world position
-    kidAt: (x, z) => {
+    // debug: put the kid on foot at a world position (y: on the island, at that height)
+    kidAt: (x, z, y) => {
       if (player.mode !== 'ground') { world.scene.attach(player.rig); player.rig.rotation.set(0, 0, 0); player.mode = 'ground'; player.mount = null; player.ride = null; }
-      player.pos.set(x, world.heightAt(x, z), z);
+      player.pos.set(x, y === undefined ? world.heightAt(x, z) : y, z);
       player.vel.set(0, 0, 0);
+      player.prevX = x;
+      player.prevZ = z;
     },
     setTime: (h) => dayNight.setHours(h),
     advance: (sec, h) => { h = h || 1 / 30; for (let t = 0; t < sec; t += h) step(h); },
@@ -779,6 +833,8 @@
     teleport: (x, z, h) => dino.place(x, z, h === undefined ? dino.heading : h),
     key: (code, down) => { if (down) { if (!keys[code]) { pressed[code] = (pressed[code] || 0) + 1; jamKey(code); } keys[code] = true; } else keys[code] = false; },
     look: (dx, dy) => { mouseDX += dx; mouseDY += dy; },
-    info: () => ({ state, view, gear, collected, total, mode: player.mode, x: dino.x, z: dino.z, heading: dino.heading, speed: dino.speed, p: player.pos.toArray(), pw: player.worldPos(new THREE.Vector3()).toArray(), time: dayNight.timeText(), night: +dayNight.night.toFixed(2), jam: band.jam ? { st: +(band.clock - band.jam.t0).toFixed(2), hits: band.jam.hits, total: band.jam.notes.length } : null, errors: window.__errors }),
+    cam: (p, t) => { debugCam = p ? { p, t } : null; },
+    walkDebug: (x, z, up) => world.debugWalk(x, z, up),
+    info: () => ({ state, view, gear, collected, total, mode: player.mode, spy: player.spying, spyglass: player.spyglass, nearest: player.nearest, x: dino.x, z: dino.z, heading: dino.heading, speed: dino.speed, p: player.pos.toArray(), pw: player.worldPos(new THREE.Vector3()).toArray(), time: dayNight.timeText(), night: +dayNight.night.toFixed(2), jam: band.jam ? { st: +(band.clock - band.jam.t0).toFixed(2), hits: band.jam.hits, total: band.jam.notes.length } : null, errors: window.__errors }),
   };
 })();

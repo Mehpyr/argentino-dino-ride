@@ -26,6 +26,9 @@
       goodNight: 'Good night!', napTime: 'Time for a little nap…', goodMorning: 'Good morning!', nightNow: 'Look, it is night now!',
       duskHint: 'It is getting dark – you can go to bed in the hut! 🛏️',
       fallsFound: 'Splash! You found the Treetop Falls! 🌊',
+      isleHint: 'Welcome to Treetop Island! Climb all the way up – a telescope is waiting at the very top! 🔭',
+      takeScope: 'take the telescope 🔭',
+      scopeTaken: 'The telescope is yours now! Press {key} to look through it – wherever you are. 🔭',
       climbDown: 'climb down the ladder', climbUp: 'climb up the ladder',
       petRaptor: 'pet the raptor', befriend: 'make friends with the big raptor', rideRaptor: 'ride the raptor', dismount: 'get off',
       raptorsSeen: 'Look, a raptor pack! Climb down the ladder to say hello. 🦖',
@@ -50,15 +53,15 @@
       credits: 'Treetop Falls island: 3D model made with Meshy AI (meshy.ai)',
       viewFp: 'View: on the terrace', viewOrbit: 'View: watch the dino',
       soundOn: 'Sound on', soundOff: 'Sound off',
-      tipView: 'Change view (C)', tipRoar: 'Dino call (R)', tipSound: 'Sound on / off (M)', tipPause: 'Pause (Esc)', tipJamStop: 'Stop jamming (E)',
+      tipView: 'Change view (C)', tipRoar: 'Dino call (R)', tipSound: 'Sound on / off (M)', tipPause: 'Pause (Esc)', tipJamStop: 'Stop jamming (E)', tipSpy: 'Telescope (T)',
       controls: [
         ['W A S D', 'walk'], ['Mouse', 'look around'], ['Shift', 'run'], ['Space', 'jump'],
         ['E', 'wheel / telescope / bed / ladder / raptors / band'], ['A / D', 'steer (at the wheel)'], ['W / S', 'faster / slower (at the wheel)'],
-        ['A S D', 'jam: toot / boom / tok'], ['R', 'dino call'], ['C', 'change view'], ['M', 'sound on / off'], ['Esc', 'pause'],
+        ['A S D', 'jam: toot / boom / tok'], ['T', 'your telescope (once you have found it)'], ['R', 'dino call'], ['C', 'change view'], ['M', 'sound on / off'], ['Esc', 'pause'],
       ],
       touchControls: [
         ['Stick', 'walk – steer at the wheel'], ['Swipe', 'look around'], ['🎡', 'wheel / telescope / bed / ladder / raptors / band'],
-        ['＋ －', 'faster / slower'], ['⤒', 'jump'], ['📣', 'dino call'], ['🎥', 'change view'], ['🎺 🥁 🌳', 'jam with the band'],
+        ['＋ －', 'faster / slower'], ['⤒', 'jump'], ['📣', 'dino call'], ['🎥', 'change view'], ['🔭', 'your telescope (once you have found it)'], ['🎺 🥁 🌳', 'jam with the band'],
       ],
     },
     de: {
@@ -82,6 +85,9 @@
       goodNight: 'Gute Nacht!', napTime: 'Zeit für ein kleines Nickerchen…', goodMorning: 'Guten Morgen!', nightNow: 'Schau, jetzt ist es Nacht!',
       duskHint: 'Es wird dunkel – im Häuschen kannst du ins Bett gehen! 🛏️',
       fallsFound: 'Platsch! Du hast den Baumhaus-Wasserfall gefunden! 🌊',
+      isleHint: 'Willkommen auf der Baumhaus-Insel! Kletter ganz nach oben – dort wartet ein Fernrohr auf dich! 🔭',
+      takeScope: 'das Fernrohr mitnehmen 🔭',
+      scopeTaken: 'Jetzt gehört das Fernrohr dir! Drücke {key}, um hindurchzuschauen – egal, wo du bist. 🔭',
       climbDown: 'die Leiter hinunterklettern', climbUp: 'die Leiter hinaufklettern',
       petRaptor: 'den Raptor streicheln', befriend: 'mit dem großen Raptor Freundschaft schließen', rideRaptor: 'auf dem Raptor reiten', dismount: 'absteigen',
       raptorsSeen: 'Schau, ein Raptor-Rudel! Klettere die Leiter hinunter und sag Hallo. 🦖',
@@ -106,15 +112,15 @@
       credits: 'Baumhaus-Insel: 3D-Modell erstellt mit Meshy AI (meshy.ai)',
       viewFp: 'Ansicht: auf der Terrasse', viewOrbit: 'Ansicht: Dino von außen',
       soundOn: 'Ton an', soundOff: 'Ton aus',
-      tipView: 'Ansicht wechseln (C)', tipRoar: 'Dino-Ruf (R)', tipSound: 'Ton an / aus (M)', tipPause: 'Pause (Esc)', tipJamStop: 'Aufhören (E)',
+      tipView: 'Ansicht wechseln (C)', tipRoar: 'Dino-Ruf (R)', tipSound: 'Ton an / aus (M)', tipPause: 'Pause (Esc)', tipJamStop: 'Aufhören (E)', tipSpy: 'Fernrohr (T)',
       controls: [
         ['W A S D', 'laufen'], ['Maus', 'umschauen'], ['Umschalt', 'rennen'], ['Leertaste', 'springen'],
         ['E', 'Steuerrad / Fernrohr / Bett / Leiter / Raptoren / Band'], ['A / D', 'lenken (am Steuerrad)'], ['W / S', 'schneller / langsamer (am Steuerrad)'],
-        ['A S D', 'jammen: Tröt / Bumm / Tock'], ['R', 'Dino-Ruf'], ['C', 'Ansicht wechseln'], ['M', 'Ton an / aus'], ['Esc', 'Pause'],
+        ['A S D', 'jammen: Tröt / Bumm / Tock'], ['T', 'dein Fernrohr (wenn du es gefunden hast)'], ['R', 'Dino-Ruf'], ['C', 'Ansicht wechseln'], ['M', 'Ton an / aus'], ['Esc', 'Pause'],
       ],
       touchControls: [
         ['Stick', 'laufen – am Steuerrad lenken'], ['Wischen', 'umschauen'], ['🎡', 'Steuerrad / Fernrohr / Bett / Leiter / Raptoren / Band'],
-        ['＋ －', 'schneller / langsamer'], ['⤒', 'springen'], ['📣', 'Dino-Ruf'], ['🎥', 'Ansicht wechseln'], ['🎺 🥁 🌳', 'mit der Band jammen'],
+        ['＋ －', 'schneller / langsamer'], ['⤒', 'springen'], ['📣', 'Dino-Ruf'], ['🎥', 'Ansicht wechseln'], ['🔭', 'dein Fernrohr (wenn du es gefunden hast)'], ['🎺 🥁 🌳', 'mit der Band jammen'],
       ],
     },
   };
@@ -255,12 +261,13 @@
         if (this.toastT <= 0) $('toast').classList.remove('show');
       }
       const key = this.isTouch ? '<span class="key">🎡</span>' : '<span class="key">E</span>';
-      const use = { helm: 'takeWheel', scope: 'useScope', bed: 'goToBed', ladderDown: 'climbDown', ladderUp: 'climbUp', petRaptor: 'petRaptor', befriend: 'befriend', ride: 'rideRaptor', jam: 'jam', bandSleeps: 'bandSleeps' };
+      const use = { helm: 'takeWheel', scope: 'useScope', bed: 'goToBed', ladderDown: 'climbDown', ladderUp: 'climbUp', petRaptor: 'petRaptor', befriend: 'befriend', ride: 'rideRaptor', jam: 'jam', bandSleeps: 'bandSleeps', takeScope: 'takeScope' };
+      const looking = s.mode === 'scope' || s.mode === 'spy';
       let html = '';
       if ((s.mode === 'walk' || s.mode === 'ground') && s.nearest) html = key + ' ' + (s.label || this.t(use[s.nearest]));
       else if (s.mode === 'ride' && s.canDismount) html = key + ' ' + this.t('dismount');
       else if (s.mode === 'helm') html = key + ' ' + this.t('leaveWheel');
-      else if (s.mode === 'scope') html = key + ' ' + this.t('leaveScope');
+      else if (looking) html = key + ' ' + this.t('leaveScope');
       else if (s.mode === 'sleep' && s.canGetUp) html = key + ' ' + this.t('getUp');
       if (html !== this.lastPrompt) {
         $('prompt').innerHTML = html;
@@ -272,8 +279,8 @@
         $('steer-knob').style.left = 50 + s.steer * 44 + '%';
         this.gearBtns.forEach((b, i) => b.classList.toggle('active', i === s.gear));
       }
-      $('crosshair').classList.toggle('hidden', s.view !== 'fp' || s.mode === 'scope' || s.mode === 'sleep');
-      $('scope-vignette').classList.toggle('hidden', s.mode !== 'scope' || s.view !== 'fp');
+      $('crosshair').classList.toggle('hidden', s.view !== 'fp' || looking || s.mode === 'sleep');
+      $('scope-vignette').classList.toggle('hidden', !looking || s.view !== 'fp');
       $('t-use').classList.toggle('glow', ((s.mode === 'walk' || s.mode === 'ground') && !!s.nearest) || (s.mode === 'sleep' && !!s.canGetUp));
     }
 

@@ -137,6 +137,9 @@
       this.vy = 0;
       this.onGround = true;
       this.mode = 'walk'; // walk | helm | scope | sleep (on the terrace) | climb | ground (on foot, world space)
+      this.spyglass = false; // the telescope from the top of the treetop island (taken along)
+      this.spying = false; // looking through it (on foot or on the terrace)
+      this.isleFloor = undefined;
       this.modeT = 0;
       this.nearest = null;
       this.bobPhase = 0;
@@ -270,7 +273,19 @@
     }
     // ground under the kid, or the water surface minus SWIM in deep water (swimming)
     floorY() {
-      const w = this.world, g = w.heightAt(this.pos.x, this.pos.z), lvl = w.waterLevelAt(this.pos.x, this.pos.z);
+      const w = this.world, x = this.pos.x, z = this.pos.z, g = w.heightAt(x, z), lvl = w.waterLevelAt(x, z);
+      const walk = this.islandWalk;
+      if (walk) { // on the treetop island (its stairs, paths, decks ...)
+        let f = walk.floor(x, z, this.pos.y);
+        if (f !== f && this.isleFloor !== undefined) f = this.isleFloor; // never fall through the island
+        if (f === f && f > g + 0.05) {
+          this.isleFloor = f;
+          if (walk.water(x, z, f)) { this.depth = 0.35; return f - 0.35; } // wading in the garden pool
+          this.depth = 0;
+          return f;
+        }
+      }
+      this.isleFloor = undefined;
       this.depth = lvl - g;
       return this.depth > SWIM ? lvl - SWIM : g;
     }
@@ -336,8 +351,14 @@
     // inp: {mx, my, lookX, lookY, jump, run, interact}; camYaw: orbit-camera yaw (deck space on the terrace, world space on foot)
     update(dt, inp, view, camYaw) {
       this.events.length = 0;
+      this.prevX = this.pos.x;
+      this.prevZ = this.pos.z;
+      if (this.spying) { // looking through the telescope: stand still, E stops looking
+        if (inp.interact || (this.mode !== 'walk' && this.mode !== 'ground')) { this.spying = false; this.events.push('spy-off'); }
+        inp = { mx: 0, my: 0, lookX: inp.lookX, lookY: inp.lookY, jump: false, run: false, interact: false };
+      }
       if (view === 'fp') {
-        const sens = this.mode === 'scope' ? 0.3 : 1;
+        const sens = this.mode === 'scope' || this.spying ? 0.3 : 1;
         this.yaw -= inp.lookX * sens;
         this.pitch = G.clamp(this.pitch - inp.lookY * sens, -1.35, 1.35);
       }
@@ -361,15 +382,18 @@
       } else if (this.mode === 'ground' && this.jamSpot) {
         // jamming with the band: the game holds you at your spot
       } else if (this.mode === 'ground') {
-        // the rope ladder, a raptor or the hill band, whichever is closest (relative to how close you need to be)
-        const P = this.ladderPath(), rp = this.raptorPick, bp = this.bandPick;
+        // the rope ladder, a raptor, the hill band or the telescope on the island, whichever is closest (relative to how close you need to be)
+        const P = this.ladderPath(), rp = this.raptorPick, bp = this.bandPick, ts = this.world.isle && this.world.isle.telescope;
         const kl = Math.hypot(this.pos.x - P.bot.x, this.pos.z - P.bot.z) / 2.2;
         const kr = rp ? Math.hypot(this.pos.x - rp.r.x, this.pos.z - rp.r.z) / (rp.kind === 'ride' ? 3.0 : rp.kind === 'befriend' ? 3.7 : 1.6 + rp.r.radius) : 9;
         const kb = bp ? Math.hypot(this.pos.x - bp.x, this.pos.z - bp.z) / bp.r : 9;
+        const kt = ts && !ts.taken && Math.abs(this.pos.y - ts.y) < 0.25 ? Math.hypot(this.pos.x - ts.x, this.pos.z - ts.z) / 1.5 : 9; // up on its lookout step
         if (kl < 1 && kl <= kr && kl <= kb) this.nearest = 'ladderUp';
+        else if (kt < 1) this.nearest = 'takeScope';
         else if (kr < 1 && kr <= kb) this.nearest = rp.kind;
         else if (kb < 1) this.nearest = bp.kind;
         if (inp.interact && this.nearest === 'ladderUp') this.startClimb(1);
+        else if (inp.interact && this.nearest === 'takeScope') this.events.push('take-scope');
         else if (inp.interact && this.nearest === 'ride') this.startRide(rp.r);
         else if (inp.interact && this.nearest === 'jam') this.events.push('jam');
         else if (inp.interact && this.nearest === 'bandSleeps') this.events.push('band-asleep');
@@ -544,16 +568,37 @@
       this.atEdge = false;
       for (let it = 0; it < 2; it++) {
         for (let k = 0; k < obs.length; k++) {
-          const o = obs[k], r = (o.kind === 'tree' ? TREE_R : o.r) + R;
+          const o = obs[k];
+          if (o.kind === 'island' || o.kind === 'stairs') continue; // those only stop the dino; you walk on them
+          const r = (o.kind === 'tree' ? TREE_R : o.r) + R;
           if (Math.abs(p.x - o.x) < r && Math.abs(p.z - o.z) < r) pushCircle(p, o.x, o.z, r);
         }
         for (const c of legs) pushCircle(p, c.x, c.z, c.r + R);
         for (const c of this.extraCircles) pushCircle(p, c.x, c.z, c.r + R);
-        const rr = Math.hypot(p.x, p.z);
-        if (rr > KID_BOUND) {
-          p.x *= KID_BOUND / rr;
-          p.z *= KID_BOUND / rr;
+        const rr = Math.hypot(p.x, p.z), W = this.world;
+        if (rr > KID_BOUND && !W.inBay(p.x, p.z)) {
+          const ok = (x, z) => Math.hypot(x, z) <= KID_BOUND || W.inBay(x, z);
+          if (Math.hypot(this.prevX, this.prevZ) > KID_BOUND && W.inBay(this.prevX, this.prevZ)) { // in the island's bay: its sides are walls
+            if (ok(p.x, this.prevZ)) p.z = this.prevZ;
+            else if (ok(this.prevX, p.z)) p.x = this.prevX;
+            else { p.x = this.prevX; p.z = this.prevZ; }
+          } else {
+            p.x *= KID_BOUND / rr;
+            p.z *= KID_BOUND / rr;
+          }
           this.atEdge = true;
+        }
+      }
+      // on the treetop island: no walking into rock or railings, no climbing up walls, no falling off ledges
+      const walk = this.islandWalk;
+      if (walk) {
+        // in the air you count as just a little above where you jumped (no jumping onto railings)
+        const px = this.prevX, pz = this.prevZ, y = this.isleFloor === undefined ? this.pos.y : Math.min(this.pos.y, this.isleFloor + 0.3);
+        const free = (x, z) => { const h = walk.move(px, pz, y, x, z); return h === h; };
+        if ((p.x !== px || p.z !== pz) && free(px, pz) && !free(p.x, p.z)) {
+          if (free(p.x, pz)) p.z = pz; // slide along the wall
+          else if (free(px, p.z)) p.x = px;
+          else { p.x = px; p.z = pz; }
         }
       }
     }

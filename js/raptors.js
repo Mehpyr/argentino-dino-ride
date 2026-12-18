@@ -187,9 +187,18 @@
         for (const c of env.legs) push(c.x, c.z, c.r + rad);
         for (const o of env.raptors) if (o !== this) push(o.x, o.z, o.radius + rad);
         if (env.kid && !this.ridden) push(env.kid.x, env.kid.z, 0.3 + rad);
-        const B = this.ridden ? KID_BOUND : W.BOUND_R - 2, r = Math.hypot(nx, nz);
-        this.atEdge = r > B;
-        if (this.atEdge) { nx *= B / r; nz *= B / r; }
+        const B = this.ridden ? KID_BOUND : W.BOUND_R - 2, r = Math.hypot(nx, nz), world = env.world;
+        const ok = (x, z) => Math.hypot(x, z) <= B || (this.ridden && !!world && world.inBay(x, z)); // ridden: into the island's bay
+        this.atEdge = !ok(nx, nz);
+        if (this.atEdge) {
+          const pr = Math.hypot(this.x, this.z);
+          if (!ok(this.x, this.z)) { if (r > pr) { nx *= pr / r; nz *= pr / r; } } // still out there (you just got off): it walks back by itself
+          else if (pr > B) { // in the bay: its sides are walls
+            if (ok(nx, this.z)) nz = this.z;
+            else if (ok(this.x, nz)) nx = this.x;
+            else { nx = this.x; nz = this.z; }
+          } else { nx *= B / r; nz *= B / r; }
+        }
       }
       this.res[0] = nx;
       this.res[1] = nz;

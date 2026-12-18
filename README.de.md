@@ -25,7 +25,8 @@ Danach startet es im Vollbild über sein eigenes Symbol und funktioniert auch of
 | W A S D / Pfeiltasten | auf der Terrasse laufen |
 | Maus (zum Einfangen klicken) oder ziehen | umschauen |
 | Umschalt / Leertaste | rennen / springen |
-| E | Steuerrad übernehmen / loslassen, durchs Fernrohr schauen, schlafen gehen / aufstehen, die Leiter klettern, Raptoren streicheln / reiten, mit der Hügel-Band jammen |
+| E | Steuerrad übernehmen / loslassen, durchs Fernrohr schauen, schlafen gehen / aufstehen, die Leiter klettern, Raptoren streicheln / reiten, mit der Hügel-Band jammen, das Fernrohr auf der Baumhaus-Insel mitnehmen |
+| T (Touch: 🔭) | durch dein eigenes Fernrohr schauen – sobald du es oben auf der Baumhaus-Insel mitgenommen hast (E oder T hört auf) |
 | A S D (← ↓ →) beim Jammen | Tröt / Bumm / Tock (auch J K L oder 1 2 3; Leertaste = Bumm; E hört auf) |
 | A / D (am Steuerrad) | lenken |
 | W / S (am Steuerrad) | schneller / langsamer (Stopp · Langsam · Gehen · Schnell) |
@@ -38,8 +39,17 @@ Danach startet es im Vollbild über sein eigenes Symbol und funktioniert auch of
 - Ein Tal, umgeben von Bergen, mit einem Vulkan in der Ferne, einem Teich zum Durchwaten, einem
   Aussichtshügel, Araukarienwäldern, Felsen, Blumen und fliegenden Flugsauriern.
 - **Baumhaus-Wasserfall** hinter dem Start (dreh dich um!): eine Felseninsel mit einem Riesenbaum, Baumhäusern
-  und einer Rutsche am Fuß der Berge. Ihr Wasserfall speist einen flachen Fluss, der sich bis zum Teich
-  hinunterschlängelt. Der Dino kann durch den Fluss waten und sich direkt unter den Wasserfall stellen.
+  und einer Rutsche am Fuß der Berge, mit Blick ins Tal. Das Wasser entspringt im Fels direkt über dem Garten
+  und stürzt in sechs kleinen Wasserfällen hinunter – von Becken zu Becken, in den Gartenteich und über den
+  Rand – in einen flachen Fluss, der sich bis zum Teich hinunterschlängelt. Der Dino kann durch den Fluss bis
+  zur Insel waten; zu Fuß kommst du bis direkt an die Wasserfälle.
+- **Auf die Baumhaus-Insel klettern** (zu Fuß): Eine Steintreppe führt von der Wiese hinauf in den Garten, die
+  Steintreppen der Insel führen weiter zu den Terrassen, und eine hölzerne Wendeltreppe auf der Westseite führt
+  zu beiden Baumhaus-Plattformen (oben mit Hängebrücken). Alle Wege bis hinauf zum Baumhaus sind begehbar;
+  Geländer und die Wasserfälle passen auf dich auf.
+- **Das Fernrohr ganz oben**: Auf der oberen Plattform steht es auf einem kleinen Aussichtspodest. Drücke **E**,
+  um es mitzunehmen – danach kannst du mit **T** (oder 🔭) überall hindurchschauen, zu Fuß oder auf der Terrasse
+  deines Dinos.
 - 10 Sterne mit Lichtsäulen und eine Minikarte; wenn du alle eingesammelt hast, gibt es ein Feuerwerk.
 - Eine wilde Dino-Mama und ihr Baby wandern über ihre Wiese.
 - Auf dem Dino: Terrasse mit Geländer, Steuerrad mit Tempohebel und Zügeln bis zum Zaumzeug, Bambushütte
@@ -83,8 +93,9 @@ Danach startet es im Vollbild über sein eigenes Symbol und funktioniert auch of
 
 | Datei | Inhalt |
 | --- | --- |
-| `js/world.js` | Gelände, Teich, Fluss, Wasserfall, Himmel, Pflanzen, Felsen, Vulkan, Sterne, Vögel, Partikel |
+| `js/world.js` | Gelände, Teich, Fluss, Himmel, Pflanzen, Felsen, Vulkan, Sterne, Vögel, Partikel, Platzierung der Insel |
 | `js/models/treetop-falls.js` | die Baumhaus-Insel (Meshy-AI-Modell, auf ca. 20.000 Dreiecke reduziert und bemalt) |
+| `js/island-parts.js` / `js/island-walk.js` | Treppen, Wendeltreppe, Hängebrücken, Wasserfälle und Fernrohr der Insel / Laufen auf der Insel (Treppen, Plattformen, Geländer) |
 | `js/daynight.js` | Tag-Nacht-Wechsel: Sonne, Mond, Nachthimmel, Glühwürmchen, Laternen, Schlaf-Zzz |
 | `js/dino-model.js` | Low-Poly-Dino (Körper, Geschirr, Hals, Kopf, Schwanz, Beine) |
 | `js/dino-platform.js` | Terrasse, Hütte, Requisiten, Steuerrad, Fernrohr, Strickleiter |
@@ -100,8 +111,11 @@ Danach startet es im Vollbild über sein eigenes Symbol und funktioniert auch of
 ## Anpassen
 
 - Sternpositionen: `G.WORLD.STARS` in `js/world.js` (`TOUR` hält einen baumfreien Weg zwischen ihnen frei).
-- Insel und Fluss: `ISLAND` (Position, Drehung, Größe) und `RIVER` (Punkte vom Wasserfallbecken bis zum Teich)
-  in `G.WORLD`; der Wasserstand des Flusses wird aus dem Gelände berechnet, sodass er immer bergab fließt.
+- Insel und Fluss: `ISLAND` (Position, Drehung, Größe, `squash` = wie viel niedriger der Fels ist) und `RIVER`
+  (Punkte von den Wasserfällen bis zum Teich) in `G.WORLD`; der Wasserstand des Flusses wird aus dem Gelände
+  berechnet, sodass er immer bergab fließt. Treppen, Wendeltreppe, Brücken, die sechs Wasserfälle und das
+  Fernrohr: `L` in `js/island-parts.js`; Stufenhöhe, Steigungen und Kopffreiheit beim Laufen: die Konstanten in
+  `js/island-walk.js`.
 - Dino-Tempo: `GEARS` in `js/main.js`; Aufbau von Terrasse/Hütte/Steuerrad/Leiter: `G.DINO` in `js/dino-model.js`.
 - Raptoren: Startpunkt `RAPTOR_HOME` in `G.WORLD`; Größen, Farben und Geschwindigkeiten in `js/raptors.js`
   (`RaptorPack`, `walkSpeed` / `runSpeed`), wie oft du den Großen streicheln musst: `TRUST_NEEDED`.
