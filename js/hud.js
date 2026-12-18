@@ -50,6 +50,7 @@
       credits: 'Treetop Falls island: 3D model made with Meshy AI (meshy.ai)',
       viewFp: 'View: on the terrace', viewOrbit: 'View: watch the dino',
       soundOn: 'Sound on', soundOff: 'Sound off',
+      tipView: 'Change view (C)', tipRoar: 'Dino call (R)', tipSound: 'Sound on / off (M)', tipPause: 'Pause (Esc)', tipJamStop: 'Stop jamming (E)',
       controls: [
         ['W A S D', 'walk'], ['Mouse', 'look around'], ['Shift', 'run'], ['Space', 'jump'],
         ['E', 'wheel / telescope / bed / ladder / raptors / band'], ['A / D', 'steer (at the wheel)'], ['W / S', 'faster / slower (at the wheel)'],
@@ -86,7 +87,7 @@
       raptorsSeen: 'Schau, ein Raptor-Rudel! Klettere die Leiter hinunter und sag Hallo. 🦖',
       raptorsHello: 'Die Raptoren sagen Hallo! Streichle sie mit {key}. Der Große ist schüchtern – schließ Freundschaft mit ihm! 💛',
       bigTrust: 'Der große Raptor vertraut dir jetzt! Drücke {key}, um auf ihm zu reiten. 🦖💛',
-      rideHint: 'W / S laufen · A / D drehen · Shift sprinten · Leertaste springen · E absteigen',
+      rideHint: 'W / S laufen · A / D drehen · Umschalt sprinten · Leertaste springen · E absteigen',
       touchRideHint: 'Stick: laufen und drehen · ⤒ springen · 🎡 absteigen',
       groundHint: 'Du bist unten am Boden! Schau dich um – die Leiter bringt dich wieder hoch. 🪜',
       edgeFoot: 'Weiter geht es nicht – die Berge sind zu steil!',
@@ -105,8 +106,9 @@
       credits: 'Baumhaus-Insel: 3D-Modell erstellt mit Meshy AI (meshy.ai)',
       viewFp: 'Ansicht: auf der Terrasse', viewOrbit: 'Ansicht: Dino von außen',
       soundOn: 'Ton an', soundOff: 'Ton aus',
+      tipView: 'Ansicht wechseln (C)', tipRoar: 'Dino-Ruf (R)', tipSound: 'Ton an / aus (M)', tipPause: 'Pause (Esc)', tipJamStop: 'Aufhören (E)',
       controls: [
-        ['W A S D', 'laufen'], ['Maus', 'umschauen'], ['Shift', 'rennen'], ['Leertaste', 'springen'],
+        ['W A S D', 'laufen'], ['Maus', 'umschauen'], ['Umschalt', 'rennen'], ['Leertaste', 'springen'],
         ['E', 'Steuerrad / Fernrohr / Bett / Leiter / Raptoren / Band'], ['A / D', 'lenken (am Steuerrad)'], ['W / S', 'schneller / langsamer (am Steuerrad)'],
         ['A S D', 'jammen: Tröt / Bumm / Tock'], ['R', 'Dino-Ruf'], ['C', 'Ansicht wechseln'], ['M', 'Ton an / aus'], ['Esc', 'Pause'],
       ],
@@ -181,7 +183,9 @@
     }
     applyTexts() {
       document.documentElement.lang = this.lang;
+      document.title = 'Argentino – ' + this.t('subtitle');
       document.querySelectorAll('[data-i18n]').forEach((el) => { el.textContent = this.t(el.dataset.i18n); });
+      document.querySelectorAll('[data-i18n-title]').forEach((el) => { el.title = this.t(el.dataset.i18nTitle); });
       this.gearBtns.forEach((b, i) => { b.querySelector('.tx').textContent = this.t('gears')[i]; });
       document.querySelectorAll('.lang button').forEach((b) => b.classList.toggle('active', b.dataset.lang === this.lang));
       document.querySelectorAll('.ctrl-switch button').forEach((b) => b.classList.toggle('active', (b.dataset.ctrl === 'touch') === this.isTouch));

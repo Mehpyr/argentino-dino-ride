@@ -27,10 +27,10 @@
     <div id="clock" class="pill"><span id="clock-icon">☀️</span> <span id="clock-time">09:30</span></div>
     <canvas id="minimap" width="340" height="340"></canvas>
     <div id="buttons">
-      <button class="round" id="btn-view" title="C">🎥</button>
-      <button class="round" id="btn-roar" title="R">📣</button>
-      <button class="round" id="btn-sound" title="M">🔊</button>
-      <button class="round" id="btn-help" title="Esc">⏸</button>
+      <button class="round" id="btn-view" data-i18n-title="tipView">🎥</button>
+      <button class="round" id="btn-roar" data-i18n-title="tipRoar">📣</button>
+      <button class="round" id="btn-sound" data-i18n-title="tipSound">🔊</button>
+      <button class="round" id="btn-help" data-i18n-title="tipPause">⏸</button>
     </div>
     <div id="crosshair"></div>
     <div id="prompt" class="pill hidden"></div>
@@ -56,7 +56,7 @@
     <div class="jam-head">
       <span class="jam-title">🎵 <span data-i18n="jamTitle"></span></span>
       <span id="jam-score" class="jam-score">0</span>
-      <button id="jam-stop" class="jam-stop" title="E">✋</button>
+      <button id="jam-stop" class="jam-stop" data-i18n-title="tipJamStop">✋</button>
     </div>
     <div class="jam-progress"><div id="jam-bar"></div></div>
     <div id="jam-part" class="jam-part"></div>
@@ -90,7 +90,7 @@
 
   <div id="overlay">
     <div class="card">
-      <div class="lang"><button data-lang="en">EN</button><button data-lang="de">DE</button></div>
+      <div class="lang"><button data-lang="en" title="English">EN</button><button data-lang="de" title="Deutsch">DE</button></div>
       <h1>Argentino</h1>
       <h2 id="overlay-sub" data-i18n="subtitle"></h2>
       <p data-i18n="intro"></p>

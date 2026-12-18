@@ -1,5 +1,7 @@
 # Argentino – Dino Ride
 
+🇩🇪 [Deutsche Version](README.de.md)
+
 A small low-poly walking simulator for kids, based on the Argentinosaurus concept art
 (dino with a bamboo hut and a terrace on its back). Walk around the terrace, take the
 steering wheel and guide the dino through the valley to find all 10 golden stars.
@@ -7,6 +9,8 @@ steering wheel and guide the dino through the valley to find all 10 golden stars
 **Start:** open `index.html` in a browser (double-click works, no server or internet needed).
 Works with mouse + keyboard and on tablets: touch controls switch on automatically on touch devices,
 or pick them in the menu under **Controls → Touch (tablet)** (the choice is remembered).
+Pick the language at the top right of the start screen (**EN** / **DE**); German devices start in German
+automatically, and your choice is remembered.
 
 **Play online / install on a tablet:** <https://mehpyr.github.io/argentino-dino-ride/>
 - iPad: open it in Safari → Share → **Add to Home Screen**.
@@ -103,6 +107,7 @@ It then starts full-screen from its own icon and also works offline.
   `js/band-model.js` – the drum rock and the tree are placed where his club lands.
 - Day length: `HOUR_SECONDS` (real seconds per game hour) in `G.DAYNIGHT` in `js/daynight.js`;
   there you also find the start time, nap/wake-up times and the sky colors.
+- Texts: all game texts (English and German) are in `TEXT` in `js/hud.js`.
 - URL options: `?lang=de` or `?lang=en`, `?view=orbit`, `?q=low` (no shadows, for slow devices),
   `?time=21` (start at a given hour, e.g. to test the night).
 

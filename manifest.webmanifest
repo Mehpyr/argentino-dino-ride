@@ -1,8 +1,9 @@
 {
   "id": "./",
-  "name": "Argentino – Dino Ride",
+  "name": "Argentino – Der Dino-Ritt",
   "short_name": "Argentino",
-  "description": "Ride a friendly dinosaur with a bamboo hut on its back – a low-poly walking game for kids.",
+  "description": "Reite einen freundlichen Dinosaurier mit einer Bambushütte auf dem Rücken – ein Low-Poly-Erkundungsspiel für Kinder.",
+  "lang": "de",
   "start_url": "./",
   "scope": "./",
   "display": "fullscreen",
