@@ -152,7 +152,14 @@
       this.raptorPick = null; // set by the game: the raptor you could pet / befriend / ride right now
       this.extraCircles = []; // raptors, in the way on foot
       this.petT = 0;
+      this.bandPick = null; // set by the game: the hill band's jam spot, when you are close to it
+      this.jamSpot = null; // set by the game while you jam with the band: {x, z, yaw}
+      this.jamBeat = 0; // 0..1 within the current beat (you bob along)
+      this.jamHitT = 0;
+      this.jamLane = 0;
     }
+    // you just played a note in the jam: point at the dino that plays it
+    jamHit(lane) { this.jamHitT = 0.32; this.jamLane = lane; }
 
     // only from inside the hut, so nobody falls asleep through the wall
     nearBed() {
@@ -351,15 +358,21 @@
           this.rising = false;
           this.events.push('enter-' + this.nearest);
         }
+      } else if (this.mode === 'ground' && this.jamSpot) {
+        // jamming with the band: the game holds you at your spot
       } else if (this.mode === 'ground') {
-        // the rope ladder or a raptor, whichever is closer (relative to how close you need to be)
-        const P = this.ladderPath(), rp = this.raptorPick;
+        // the rope ladder, a raptor or the hill band, whichever is closest (relative to how close you need to be)
+        const P = this.ladderPath(), rp = this.raptorPick, bp = this.bandPick;
         const kl = Math.hypot(this.pos.x - P.bot.x, this.pos.z - P.bot.z) / 2.2;
         const kr = rp ? Math.hypot(this.pos.x - rp.r.x, this.pos.z - rp.r.z) / (rp.kind === 'ride' ? 3.0 : rp.kind === 'befriend' ? 3.7 : 1.6 + rp.r.radius) : 9;
-        if (kl < 1 && kl <= kr) this.nearest = 'ladderUp';
-        else if (kr < 1) this.nearest = rp.kind;
+        const kb = bp ? Math.hypot(this.pos.x - bp.x, this.pos.z - bp.z) / bp.r : 9;
+        if (kl < 1 && kl <= kr && kl <= kb) this.nearest = 'ladderUp';
+        else if (kr < 1 && kr <= kb) this.nearest = rp.kind;
+        else if (kb < 1) this.nearest = bp.kind;
         if (inp.interact && this.nearest === 'ladderUp') this.startClimb(1);
         else if (inp.interact && this.nearest === 'ride') this.startRide(rp.r);
+        else if (inp.interact && this.nearest === 'jam') this.events.push('jam');
+        else if (inp.interact && this.nearest === 'bandSleeps') this.events.push('band-asleep');
         else if (inp.interact && this.nearest) {
           this.petT = 0.7;
           this.events.push('pet');
@@ -379,7 +392,17 @@
         this.mode = 'walk';
       }
 
-      if (this.mode === 'walk' || this.mode === 'ground') {
+      if (this.mode === 'ground' && this.jamSpot) {
+        // walk to the jam spot, then face the band
+        const J = this.jamSpot, dx = J.x - this.pos.x, dz = J.z - this.pos.z, d = Math.hypot(dx, dz), sp = Math.min(WALK, d * 3);
+        this.vel.x = d > 0.01 ? (dx / d) * sp : 0;
+        this.vel.z = d > 0.01 ? (dz / d) * sp : 0;
+        this.pos.x += this.vel.x * dt;
+        this.pos.z += this.vel.z * dt;
+        this.yaw = G.dampAngle(this.yaw, d > 0.3 ? Math.atan2(-dx, -dz) : J.yaw, 8, dt);
+        this.pitch = G.damp(this.pitch, 0.05, 4, dt);
+        this.modeT += dt;
+      } else if (this.mode === 'walk' || this.mode === 'ground') {
         const onFoot = this.mode === 'ground';
         const yawRef = view === 'fp' ? this.yaw : camYaw;
         const fx = -Math.sin(yawRef), fz = -Math.cos(yawRef);
@@ -453,7 +476,7 @@
       }
 
       if (this.mode === 'ground') {
-        this.collideWorld();
+        if (!this.jamSpot) this.collideWorld();
         const floor = this.floorY();
         this.vy -= GRAV * dt;
         this.pos.y += this.vy * dt;
@@ -550,6 +573,20 @@
         this.petT -= dt;
         aL = -1.35 + Math.sin(this.petT * 18) * 0.12;
         aR = -0.3;
+      }
+      if (this.jamSpot && this.moveAmt < 0.3) { // jamming: bob to the beat, wave towards whoever plays your note
+        const ph = this.jamBeat * Math.PI * 2;
+        this.avatar.position.y += Math.abs(Math.sin(this.jamBeat * Math.PI)) * 0.06;
+        aL = -0.55 + Math.sin(ph) * 0.35;
+        aR = -0.55 - Math.sin(ph) * 0.35;
+        lL = Math.max(0, Math.sin(ph)) * 0.25;
+        lR = Math.max(0, -Math.sin(ph)) * 0.25;
+        if (this.jamHitT > 0) {
+          this.jamHitT -= dt;
+          const k = Math.sin((this.jamHitT / 0.32) * Math.PI);
+          if (this.jamLane === 0) aL = -1.2 - 1.5 * k; // Paula is on your left
+          else aR = -1.2 - 1.5 * k; // Anton is on your right
+        }
       }
       if (this.mode === 'climb') { // hand over hand, foot after foot
         const c = Math.sin(this.climbPhase);

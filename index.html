@@ -52,6 +52,30 @@
   <div id="scope-vignette" class="hidden"></div>
   <div id="sleep" class="hidden"><div class="sleep-box"><div id="sleep-icon">💤</div><div id="sleep-text"></div></div></div>
 
+  <div id="jam" class="hidden">
+    <div class="jam-head">
+      <span class="jam-title">🎵 <span data-i18n="jamTitle"></span></span>
+      <span id="jam-score" class="jam-score">0</span>
+      <button id="jam-stop" class="jam-stop" title="E">✋</button>
+    </div>
+    <div class="jam-progress"><div id="jam-bar"></div></div>
+    <div id="jam-part" class="jam-part"></div>
+    <div id="jam-lanes">
+      <div class="lane l0"><div class="ring"></div></div>
+      <div class="lane l1"><div class="ring"></div></div>
+      <div class="lane l2"><div class="ring"></div></div>
+    </div>
+    <div class="jam-pads">
+      <button class="pad l0" data-lane="0"><span class="ic">🎺</span><span class="nm" data-i18n="laneToot"></span><span class="kk desktop-only">A ←</span></button>
+      <button class="pad l1" data-lane="1"><span class="ic">🥁</span><span class="nm" data-i18n="laneBoom"></span><span class="kk desktop-only">S ↓</span></button>
+      <button class="pad l2" data-lane="2"><span class="ic">🌳</span><span class="nm" data-i18n="laneTok"></span><span class="kk desktop-only">D →</span></button>
+    </div>
+  </div>
+  <div id="jam-big" class="hidden"></div>
+  <div id="jam-result" class="hidden">
+    <div class="card center"><div id="jam-stars" class="big"></div><h2 id="jam-result-text"></h2><p id="jam-result-sub"></p></div>
+  </div>
+
   <div id="touch" class="hidden">
     <div id="joy"><div id="joy-knob"></div></div>
     <div id="tbuttons">
@@ -102,6 +126,8 @@
   <script src="js/dino.js"></script>
   <script src="js/raptor-model.js"></script>
   <script src="js/raptors.js"></script>
+  <script src="js/band-model.js"></script>
+  <script src="js/band.js"></script>
   <script src="js/player.js"></script>
   <script src="js/hud.js"></script>
   <script src="js/main.js"></script>

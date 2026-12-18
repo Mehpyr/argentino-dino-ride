@@ -78,6 +78,8 @@
       g.gain.value = v === undefined ? 1 : v;
       return g;
     }
+    // start time for a sound: a scheduled audio-clock time, but never in the past
+    at(when) { return Math.max(when || 0, this.ctx.currentTime + 0.005); }
 
     startAmbient() {
       const ctx = this.ctx, t = ctx.currentTime;
@@ -365,6 +367,110 @@
         const g = this.gain(0);
         this.env(g, t0, 0.13 * vol, 0.008, 0.09);
         o.connect(g); g.connect(this.master);
+      }
+    }
+
+    // ---- the hill band ----
+    // parasaurolophus blowing through its crest: a warm, slightly wobbly horn with a little "blat" at the start
+    toot(f, dur, vol, when) {
+      if (!this.ready || this.muted || vol < 0.01) return;
+      const ctx = this.ctx, t = this.at(when), d = Math.max(0.2, dur);
+      const out = this.gain(0);
+      out.gain.setValueAtTime(0.0001, t);
+      out.gain.exponentialRampToValueAtTime(0.3 * vol, t + 0.045);
+      out.gain.setValueAtTime(0.3 * vol, t + d * 0.75);
+      out.gain.exponentialRampToValueAtTime(0.0001, t + d + 0.14);
+      out.connect(this.master);
+      const lp = this.filter('lowpass', f * 3, 2.2);
+      lp.frequency.setValueAtTime(f * 1.3, t);
+      lp.frequency.exponentialRampToValueAtTime(f * 5, t + 0.06);
+      lp.frequency.exponentialRampToValueAtTime(f * 2.6, t + d);
+      lp.connect(out);
+      const vib = ctx.createOscillator();
+      vib.frequency.value = 5.2;
+      const vg = this.gain(0);
+      vg.gain.setValueAtTime(0, t);
+      vg.gain.linearRampToValueAtTime(f * 0.014, t + Math.min(0.35, d));
+      vib.connect(vg);
+      [[1, 'sawtooth', 0.45], [1.004, 'sawtooth', 0.32], [0.5, 'sine', 0.55], [2, 'triangle', 0.07]].forEach(function (p) {
+        const o = this.osc(p[1], f * p[0] * 0.93, t, d + 0.2);
+        o.frequency.exponentialRampToValueAtTime(f * p[0], t + 0.07);
+        vg.connect(o.frequency);
+        const og = this.gain(p[2]);
+        o.connect(og); og.connect(lp);
+      }, this);
+      vib.start(t); vib.stop(t + d + 0.2);
+      const n = this.noiseSrc(t, d + 0.1), bp = this.filter('bandpass', f * 3, 1.4), ng = this.gain(0);
+      this.env(ng, t, 0.025 * vol, 0.03, d);
+      n.connect(bp); bp.connect(ng); ng.connect(this.master);
+    }
+    // the ankylosaurus' tail club on the big drum rock: a deep stone "boom"
+    boom(vol, when) {
+      if (!this.ready || this.muted || vol < 0.01) return;
+      const t = this.at(when);
+      const o = this.osc('sine', 125, t, 0.65);
+      o.frequency.exponentialRampToValueAtTime(46, t + 0.28);
+      const g = this.gain(0);
+      this.env(g, t, 0.6 * vol, 0.004, 0.5);
+      o.connect(g); g.connect(this.master);
+      const o2 = this.osc('triangle', 250, t, 0.2);
+      o2.frequency.exponentialRampToValueAtTime(90, t + 0.1);
+      const g2 = this.gain(0);
+      this.env(g2, t, 0.16 * vol, 0.002, 0.12);
+      o2.connect(g2); g2.connect(this.master);
+      const n = this.noiseSrc(t, 0.2), f = this.filter('lowpass', 700, 0.6), ng = this.gain(0);
+      this.env(ng, t, 0.22 * vol, 0.002, 0.1);
+      n.connect(f); f.connect(ng); ng.connect(this.master);
+    }
+    // ... on the tree trunk: a hollow wooden "tok"
+    tok(vol, when) {
+      if (!this.ready || this.muted || vol < 0.01) return;
+      const t = this.at(when);
+      const o = this.osc('triangle', 720, t, 0.16);
+      o.frequency.exponentialRampToValueAtTime(540, t + 0.08);
+      const g = this.gain(0);
+      this.env(g, t, 0.32 * vol, 0.002, 0.12);
+      o.connect(g); g.connect(this.master);
+      const o2 = this.osc('sine', 1450, t, 0.06);
+      const g2 = this.gain(0);
+      this.env(g2, t, 0.08 * vol, 0.001, 0.04);
+      o2.connect(g2); g2.connect(this.master);
+      const n = this.noiseSrc(t, 0.08), bp = this.filter('bandpass', 1700, 3.5), ng = this.gain(0);
+      this.env(ng, t, 0.2 * vol, 0.001, 0.05);
+      n.connect(bp); bp.connect(ng); ng.connect(this.master);
+    }
+    // ... and on the small stone: a short, higher "bonk"
+    bonk(vol, when) {
+      if (!this.ready || this.muted || vol < 0.01) return;
+      const t = this.at(when);
+      const o = this.osc('sine', 300, t, 0.3);
+      o.frequency.exponentialRampToValueAtTime(170, t + 0.12);
+      const g = this.gain(0);
+      this.env(g, t, 0.34 * vol, 0.003, 0.2);
+      o.connect(g); g.connect(this.master);
+      const n = this.noiseSrc(t, 0.08), bp = this.filter('bandpass', 1000, 1.5), ng = this.gain(0);
+      this.env(ng, t, 0.12 * vol, 0.001, 0.05);
+      n.connect(bp); bp.connect(ng); ng.connect(this.master);
+    }
+    // the parasaurolophus claps its little hands: three tiny noise bursts that blur into one "clap"
+    clap(vol, when) {
+      if (!this.ready || this.muted || vol < 0.01) return;
+      const t = this.at(when);
+      [0, 0.011, 0.024].forEach(function (dt0, i) {
+        const n = this.noiseSrc(t + dt0, i === 2 ? 0.16 : 0.03), bp = this.filter('bandpass', 1150, 0.8), g = this.gain(0);
+        this.env(g, t + dt0, (i === 2 ? 0.9 : 0.6) * vol, 0.001, i === 2 ? 0.11 : 0.012);
+        n.connect(bp); bp.connect(g); g.connect(this.master);
+      }, this);
+    }
+    // lots of little claps
+    applause(vol) {
+      if (!this.ready || this.muted) return;
+      const t = this.ctx.currentTime + 0.02;
+      for (let i = 0; i < 46; i++) {
+        const t0 = t + Math.random() * 2.2 * (0.4 + (i / 46) * 0.6), n = this.noiseSrc(t0, 0.06);
+        const bp = this.filter('bandpass', 1300 + Math.random() * 1400, 1.1), g = this.gain(0);
+        this.env(g, t0, (0.09 + Math.random() * 0.05) * (vol || 1) * (1 - i / 70), 0.002, 0.035);
+        n.connect(bp); bp.connect(g); g.connect(this.master);
       }
     }
 

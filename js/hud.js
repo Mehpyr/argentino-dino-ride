@@ -35,18 +35,29 @@
       touchRideHint: 'Stick: run and turn · ⤒ jump · 🎡 get off',
       groundHint: 'You are on the ground! Explore – the ladder takes you back up. 🪜',
       edgeFoot: 'That is far enough – the mountains are too steep!',
+      jam: 'jam with the band 🎵', bandSleeps: 'the band is sleeping 💤',
+      bandAsleep: 'Shh… Paula and Anton are sleeping. Come back in the morning! 💤',
+      bandHeard: 'Do you hear the music? The hill band is playing up on the lookout hill! 🎺🥁',
+      bandMeet: 'Meet Paula Parasaurolophus and Anton Ankylosaurus! Press {key} to jam with them. 🎵',
+      jamTitle: 'Hill Jam', jamHow: 'Tap when a bubble reaches its ring!',
+      laneToot: 'Toot', laneBoom: 'Boom', laneTok: 'Tok',
+      jamReady: 'Ready?', jamGo: 'Go!', jamGreat: 'Super!', jamGood: 'Good!',
+      partRock: '🥁 Boom on the rock!', partRockTree: '🥁🌳 Boom and tok!', partListen: '👂 Listen to Paula…',
+      partYourTurn: '🎺 Your turn – toot back!', partAll: '🎉 All together!', partFinale: '✨ Big finish!',
+      jamResult3: 'Rock star! The band loves you!', jamResult2: 'Great jamming!', jamResult1: 'Nice! Want to jam again?',
+      jamFirst: 'You are part of the hill band now! 🎵', jamBye: 'Come back and jam any time! 🎵',
       viewFoot: 'View: watch the kid', viewEyes: 'View: through your eyes',
       credits: 'Treetop Falls island: 3D model made with Meshy AI (meshy.ai)',
       viewFp: 'View: on the terrace', viewOrbit: 'View: watch the dino',
       soundOn: 'Sound on', soundOff: 'Sound off',
       controls: [
         ['W A S D', 'walk'], ['Mouse', 'look around'], ['Shift', 'run'], ['Space', 'jump'],
-        ['E', 'wheel / telescope / bed / ladder / raptors'], ['A / D', 'steer (at the wheel)'], ['W / S', 'faster / slower (at the wheel)'],
-        ['R', 'dino call'], ['C', 'change view'], ['M', 'sound on / off'], ['Esc', 'pause'],
+        ['E', 'wheel / telescope / bed / ladder / raptors / band'], ['A / D', 'steer (at the wheel)'], ['W / S', 'faster / slower (at the wheel)'],
+        ['A S D', 'jam: toot / boom / tok'], ['R', 'dino call'], ['C', 'change view'], ['M', 'sound on / off'], ['Esc', 'pause'],
       ],
       touchControls: [
-        ['Stick', 'walk – steer at the wheel'], ['Swipe', 'look around'], ['🎡', 'wheel / telescope / bed / ladder / raptors'],
-        ['＋ －', 'faster / slower'], ['⤒', 'jump'], ['📣', 'dino call'], ['🎥', 'change view'],
+        ['Stick', 'walk – steer at the wheel'], ['Swipe', 'look around'], ['🎡', 'wheel / telescope / bed / ladder / raptors / band'],
+        ['＋ －', 'faster / slower'], ['⤒', 'jump'], ['📣', 'dino call'], ['🎥', 'change view'], ['🎺 🥁 🌳', 'jam with the band'],
       ],
     },
     de: {
@@ -79,18 +90,29 @@
       touchRideHint: 'Stick: laufen und drehen · ⤒ springen · 🎡 absteigen',
       groundHint: 'Du bist unten am Boden! Schau dich um – die Leiter bringt dich wieder hoch. 🪜',
       edgeFoot: 'Weiter geht es nicht – die Berge sind zu steil!',
+      jam: 'mit der Band jammen 🎵', bandSleeps: 'die Band schläft 💤',
+      bandAsleep: 'Psst… Paula und Anton schlafen. Komm morgen früh wieder! 💤',
+      bandHeard: 'Hörst du die Musik? Oben auf dem Aussichtshügel spielt die Hügel-Band! 🎺🥁',
+      bandMeet: 'Das sind Paula Parasaurolophus und Anton Ankylosaurus! Drücke {key}, um mit ihnen zu jammen. 🎵',
+      jamTitle: 'Hügel-Jam', jamHow: 'Tippe, wenn eine Blase in ihren Ring fällt!',
+      laneToot: 'Tröt', laneBoom: 'Bumm', laneTok: 'Tock',
+      jamReady: 'Bereit?', jamGo: 'Los!', jamGreat: 'Super!', jamGood: 'Gut!',
+      partRock: '🥁 Bumm auf den Stein!', partRockTree: '🥁🌳 Bumm und Tock!', partListen: '👂 Hör Paula zu…',
+      partYourTurn: '🎺 Du bist dran – tröte zurück!', partAll: '🎉 Alle zusammen!', partFinale: '✨ Großes Finale!',
+      jamResult3: 'Rockstar! Die Band liebt dich!', jamResult2: 'Toll gejammt!', jamResult1: 'Schön! Nochmal jammen?',
+      jamFirst: 'Jetzt gehörst du zur Hügel-Band! 🎵', jamBye: 'Komm jederzeit wieder zum Jammen! 🎵',
       viewFoot: 'Ansicht: Kind von außen', viewEyes: 'Ansicht: mit deinen Augen',
       credits: 'Baumhaus-Insel: 3D-Modell erstellt mit Meshy AI (meshy.ai)',
       viewFp: 'Ansicht: auf der Terrasse', viewOrbit: 'Ansicht: Dino von außen',
       soundOn: 'Ton an', soundOff: 'Ton aus',
       controls: [
         ['W A S D', 'laufen'], ['Maus', 'umschauen'], ['Shift', 'rennen'], ['Leertaste', 'springen'],
-        ['E', 'Steuerrad / Fernrohr / Bett / Leiter / Raptoren'], ['A / D', 'lenken (am Steuerrad)'], ['W / S', 'schneller / langsamer (am Steuerrad)'],
-        ['R', 'Dino-Ruf'], ['C', 'Ansicht wechseln'], ['M', 'Ton an / aus'], ['Esc', 'Pause'],
+        ['E', 'Steuerrad / Fernrohr / Bett / Leiter / Raptoren / Band'], ['A / D', 'lenken (am Steuerrad)'], ['W / S', 'schneller / langsamer (am Steuerrad)'],
+        ['A S D', 'jammen: Tröt / Bumm / Tock'], ['R', 'Dino-Ruf'], ['C', 'Ansicht wechseln'], ['M', 'Ton an / aus'], ['Esc', 'Pause'],
       ],
       touchControls: [
-        ['Stick', 'laufen – am Steuerrad lenken'], ['Wischen', 'umschauen'], ['🎡', 'Steuerrad / Fernrohr / Bett / Leiter / Raptoren'],
-        ['＋ －', 'schneller / langsamer'], ['⤒', 'springen'], ['📣', 'Dino-Ruf'], ['🎥', 'Ansicht wechseln'],
+        ['Stick', 'laufen – am Steuerrad lenken'], ['Wischen', 'umschauen'], ['🎡', 'Steuerrad / Fernrohr / Bett / Leiter / Raptoren / Band'],
+        ['＋ －', 'schneller / langsamer'], ['⤒', 'springen'], ['📣', 'Dino-Ruf'], ['🎥', 'Ansicht wechseln'], ['🎺 🥁 🌳', 'mit der Band jammen'],
       ],
     },
   };
@@ -229,7 +251,7 @@
         if (this.toastT <= 0) $('toast').classList.remove('show');
       }
       const key = this.isTouch ? '<span class="key">🎡</span>' : '<span class="key">E</span>';
-      const use = { helm: 'takeWheel', scope: 'useScope', bed: 'goToBed', ladderDown: 'climbDown', ladderUp: 'climbUp', petRaptor: 'petRaptor', befriend: 'befriend', ride: 'rideRaptor' };
+      const use = { helm: 'takeWheel', scope: 'useScope', bed: 'goToBed', ladderDown: 'climbDown', ladderUp: 'climbUp', petRaptor: 'petRaptor', befriend: 'befriend', ride: 'rideRaptor', jam: 'jam', bandSleeps: 'bandSleeps' };
       let html = '';
       if ((s.mode === 'walk' || s.mode === 'ground') && s.nearest) html = key + ' ' + (s.label || this.t(use[s.nearest]));
       else if (s.mode === 'ride' && s.canDismount) html = key + ' ' + this.t('dismount');
@@ -275,14 +297,30 @@
         ctx.strokeStyle = 'rgba(60,50,30,0.8)';
         ctx.stroke();
       }
-      if (marks) for (const m of marks) { // the raptor pack
+      if (marks) for (const m of marks) { // the raptor pack, the hill band (♪, stays on the map edge when far away)
+        let mx = (m.x - focus.x) * ppm, mz = (m.z - focus.z) * ppm;
+        if (m.edge) {
+          const len = Math.hypot(mx, mz), lim = R - 16;
+          if (len > lim) { mx *= lim / len; mz *= lim / len; }
+        }
         ctx.beginPath();
-        ctx.arc((m.x - focus.x) * ppm, (m.z - focus.z) * ppm, m.r, 0, Math.PI * 2);
+        ctx.arc(mx, mz, m.r, 0, Math.PI * 2);
         ctx.fillStyle = m.color;
         ctx.fill();
         ctx.lineWidth = 2;
         ctx.strokeStyle = 'rgba(255,255,255,0.85)';
         ctx.stroke();
+        if (m.glyph) {
+          ctx.save();
+          ctx.translate(mx, mz);
+          ctx.rotate(-rot);
+          ctx.font = 'bold ' + Math.round(m.r * 1.5) + 'px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillStyle = '#fff';
+          ctx.fillText(m.glyph, 0, 1);
+          ctx.restore();
+        }
       }
       if (home) { // your own dino, while you walk around on foot (stays on the map edge when far away)
         let dx = (home.x - focus.x) * ppm, dz = (home.z - focus.z) * ppm;

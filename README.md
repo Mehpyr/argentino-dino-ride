@@ -21,10 +21,11 @@ It then starts full-screen from its own icon and also works offline.
 | W A S D / arrows | walk on the terrace |
 | Mouse (click to capture) or drag | look around |
 | Shift / Space | run / jump |
-| E | take / let go of the steering wheel, use the telescope, go to bed / get up, climb the ladder, pet / ride raptors |
+| E | take / let go of the steering wheel, use the telescope, go to bed / get up, climb the ladder, pet / ride raptors, jam with the hill band |
+| A S D (← ↓ →) while jamming | toot / boom / tok (also J K L or 1 2 3; Space = boom; E stops) |
 | A / D (at the wheel) | steer |
 | W / S (at the wheel) | faster / slower (Stop · Slow · Walk · Fast) |
-| R | dino call (the mama and baby dino answer) |
+| R | dino call (the mama and baby dino answer, the raptors chirp, Paula toots back) |
 | C | switch between terrace view and outside view (mouse wheel zooms) |
 | M / Esc | sound on/off / pause |
 
@@ -50,6 +51,16 @@ It then starts full-screen from its own icon and also works offline.
   (💛💛💛). Then it gets a saddle: press **E** to ride it – **W / S** run, **A / D** turn, **Shift** sprint,
   **Space** jump, **E** get off (touch: stick, ⤒, 🎡). The pack runs along with you, and from then on your
   raptor friends follow your dino and wait next to the rope ladder.
+- **The hill band** on top of the lookout hill (♪ on the minimap): Paula Parasaurolophus sits there and toots
+  through her crest (it ends in a little trumpet bell) and claps, and Anton Ankylosaurus lies next to her and
+  drums with his tail club on a big drum rock (boom) and a tree (tok); he taps the count-in on a small stone.
+  In the daytime they play by themselves – you can hear them from far away. If you call with your dino (R),
+  Paula toots back. At night they sleep.
+- **Jamming**: walk up to the band on foot and press **E** (🎡). A little rhythm game starts: bubbles fall into
+  three rings – 🎺 toot (Paula), 🥁 boom (rock), 🌳 tok (tree) – tap the pad (or **A S D** / **← ↓ →**) when a
+  bubble is in its ring, and the dinos play your note. Four short parts (boom, boom-and-tok, Paula calls and
+  you toot back, all together), then a big finish with applause, fireworks and 1–3 stars. Taps between the
+  bubbles are fine too – they just make music. **E** or ✋ stops.
 
 ## Day and night
 
@@ -72,6 +83,7 @@ It then starts full-screen from its own icon and also works offline.
 | `js/dino-platform.js` | terrace, hut, props, steering wheel, telescope, rope ladder |
 | `js/dino.js` | dino walking, terrain following, leg IK, reins, ladder |
 | `js/raptor-model.js` / `js/raptors.js` | low-poly raptor (feathers, big eyes, leg IK) / the raptor pack: roaming, greeting, trust, riding |
+| `js/band-model.js` / `js/band.js` | Paula Parasaurolophus, Anton Ankylosaurus and their instruments / the hill band: music on the audio clock, animations, the jam rhythm game |
 | `js/player.js` | the kid: on the terrace (walking, collisions, wheel/telescope/bed), climbing, on foot in the valley, riding |
 | `js/hud.js` / `js/main.js` | texts (EN/DE), HUD, minimap, touch controls / game loop, input, NPC dinos |
 | `js/audio.js` | all sounds, synthesized with WebAudio |
@@ -86,6 +98,9 @@ It then starts full-screen from its own icon and also works offline.
 - Dino speeds: `GEARS` in `js/main.js`; terrace/hut/wheel/ladder layout: `G.DINO` in `js/dino-model.js`.
 - Raptors: start point `RAPTOR_HOME` in `G.WORLD`; sizes, colours and speeds in `js/raptors.js` (`RaptorPack`,
   `walkSpeed` / `runSpeed`), how often you have to pet the big one: `TRUST_NEEDED`.
+- Hill band: stage position `BAND` in `G.WORLD`; tempo `BPM`, timing windows `WIN_GREAT` / `WIN_GOOD`, the jam
+  song (`SONG`) and what they play by themselves (`PHRASES`) in `js/band.js`; Anton's tail poses (`TAIL`) in
+  `js/band-model.js` – the drum rock and the tree are placed where his club lands.
 - Day length: `HOUR_SECONDS` (real seconds per game hour) in `G.DAYNIGHT` in `js/daynight.js`;
   there you also find the start time, nap/wake-up times and the sky colors.
 - URL options: `?lang=de` or `?lang=en`, `?view=orbit`, `?q=low` (no shadows, for slow devices),

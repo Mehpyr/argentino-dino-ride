@@ -43,7 +43,7 @@
   // ---------- game state ----------
   const GEARS = [0, 2.2, 4.2, 6.5]; // m/s: stop, slow, walk, fast
   const IDLE = { mx: 0, my: 0, lookX: 0, lookY: 0, jump: false, run: false, interact: false, steer: 0 };
-  let world, dino, mama, baby, dinos, obstacles, player, ai, mapBg, dayNight, raptors, total = 0;
+  let world, dino, mama, baby, dinos, obstacles, player, ai, mapBg, dayNight, raptors, band, total = 0;
   const START_H = params.has('time') ? G.clamp(parseFloat(params.get('time')) || 0, 0, 24) : G.DAYNIGHT.START_HOUR;
   let sleep = null, duskShown = false, fallsShown = false;
   const sfx = new G.SoundFX();
@@ -57,6 +57,9 @@
   const raptorCtx = { kid: null, kidOnDino: true, dino: null, dinos: null, night: 0, rideCtl: null, zzz: null };
   const rideCtl = { throttle: 0, turn: 0, sprint: false, jump: false };
   const raptorMarks = [];
+  const bandCtx = { kid: null, listener: new THREE.Vector3(), night: 0, zzz: null, sfx: null };
+  const jamFrom = { pos: new THREE.Vector3(), look: new THREE.Vector3() }, jamLook = new THREE.Vector3();
+  let jamBlend = 0;
   let orbitBase = 0;
   let camTargetInit = false, wasOffDino = false;
   let lastTick = 0, edgeToastT = 0, roarCD = 0, fireT = 0, fireNext = 0, mapT = 0, blockedT = 0, lastX = 0, lastZ = 0;
@@ -80,10 +83,18 @@
     suppressPause = true;
     document.exitPointerLock();
   }
+  // jam keys: A / ← / 1 toot, S / ↓ / Space / 2 boom, D / → / 3 tok (J K L too)
+  const JAM_KEYS = {
+    KeyA: 0, ArrowLeft: 0, KeyJ: 0, Digit1: 0, Numpad1: 0,
+    KeyS: 1, ArrowDown: 1, KeyK: 1, Digit2: 1, Numpad2: 1, Space: 1,
+    KeyD: 2, ArrowRight: 2, KeyL: 2, Digit3: 2, Numpad3: 2,
+  };
+  const jamKey = (code) => (band && band.jam && state === 'play' && JAM_KEYS[code] !== undefined ? (band.tap(JAM_KEYS[code]), true) : false);
   window.addEventListener('keydown', (e) => {
     if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].indexOf(e.code) >= 0) e.preventDefault();
     if (!e.repeat) pressed[e.code] = (pressed[e.code] || 0) + 1; // count presses, several can land in one frame
     keys[e.code] = true;
+    if (!e.repeat) jamKey(e.code); // the jam plays the sound right in the key handler (no frame delay)
     if (e.code === 'Escape' && state === 'play' && !isLocked()) pause();
   });
   window.addEventListener('keyup', (e) => { keys[e.code] = false; });
@@ -95,7 +106,7 @@
     suppressPause = false;
   });
   canvas.addEventListener('mousedown', (e) => {
-    if (state !== 'play' || e.button !== 0 || hud.isTouch) return; // in touch mode the on-screen controls handle the view
+    if (state !== 'play' || e.button !== 0 || hud.isTouch || (band && band.jam)) return; // in touch mode the on-screen controls handle the view; in the jam the mouse plays the pads
     dragging = true;
     lock();
   });
@@ -240,6 +251,7 @@
       if (dist < 170 && !d.sleeping) after(r[1], () => { d.roar(r[2]); sfx.roar(r[2], G.clamp(1 - dist / 190, 0.12, 0.8)); });
     }
     raptors.hearRoar(dino.x, dino.z);
+    band.hearRoar(dino.x, dino.z);
   }
   function toggleView() {
     view = view === 'fp' ? 'orbit' : 'fp';
@@ -359,6 +371,8 @@
     hud.setSleepFade(0);
     for (const d of dinos) { d.sleeping = false; d.sleepAmt = 0; }
     raptors.reset();
+    band.reset();
+    applyViewOffset();
   }
 
   function start() {
@@ -392,11 +406,39 @@
   });
 
   // ---------- cameras ----------
-  const activeCam = () => (state === 'start' || state === 'loading' || view === 'orbit' ? orbitCam : fpCam);
+  const activeCam = () => (state === 'start' || state === 'loading' || view === 'orbit' || (band && band.jam) ? orbitCam : fpCam);
   function applyViewOffset() {
     const w = window.innerWidth, h = window.innerHeight;
     if (state === 'start' && w > 760) orbitCam.setViewOffset(w, h, -w * 0.17, 0, w, h);
     else orbitCam.clearViewOffset();
+  }
+  // jamming: the camera swings round to look at the band from the front (left of the jam panel)
+  function startJamCam(prev) {
+    prev.getWorldPosition(jamFrom.pos);
+    prev.getWorldDirection(tmpV);
+    jamFrom.look.copy(jamFrom.pos).addScaledVector(tmpV, 12);
+    jamBlend = 0;
+    orbitCam.position.copy(jamFrom.pos);
+    orbitCam.lookAt(jamFrom.look);
+  }
+  function updateJamCam(dt) {
+    jamBlend = Math.min(1, jamBlend + dt / 1.2);
+    const k = G.smoothstep(0, 1, jamBlend), P = band.cam, w = window.innerWidth, h = window.innerHeight;
+    // the part of the screen left of the jam panel shows the band: pick the distance so it fits in there
+    const panel = $('jam').offsetWidth || Math.min(380, w * 0.4), vis = G.clamp((w - panel - 30) / w, 0.35, 1);
+    const dist = G.clamp(P.span / (2 * Math.tan(THREE.MathUtils.degToRad(orbitCam.fov / 2)) * (w / h) * vis), 9, 24);
+    tmpV.copy(P.look).addScaledVector(P.dir, dist);
+    tmpV.y = Math.max(tmpV.y, world.heightAt(tmpV.x, tmpV.z) + 1.6);
+    orbitCam.position.lerpVectors(jamFrom.pos, tmpV, k);
+    jamLook.lerpVectors(jamFrom.look, P.look, k);
+    orbitCam.lookAt(jamLook);
+    orbitCam.setViewOffset(w, h, (0.5 - vis / 2) * w * k, 0, w, h);
+  }
+  function endJamCam() {
+    applyViewOffset();
+    // carry on from behind the kid, looking at the band
+    orbitYaw = -orbitBase - Math.PI;
+    orbitPitch = 0.32;
   }
   function updateOrbit(dt, inp, auto) {
     if (auto) orbitYaw += dt * 0.07;
@@ -455,11 +497,13 @@
     time += dt;
     const inp = readInput();
     const playing = state === 'play';
-    const I = playing ? inp : IDLE;
-    if (playing) {
+    const jamming = !!band.jam;
+    const I = playing && !jamming ? inp : IDLE; // while jamming your keys play the band instead of walking
+    if (playing && !jamming) {
       if (inp.view) toggleView();
       if (inp.roar) doRoar();
     }
+    if (playing && jamming && inp.interact) band.stop();
     if (inp.mute) toggleMute();
     if (playing) {
       if (!sleep) dayNight.advance(dt);
@@ -506,8 +550,20 @@
     player.raptorPick = playing && player.mode === 'ground' ? raptors.pick(player.pos.x, player.pos.z, player.yaw) : null;
     raptors.circles(player.extraCircles);
 
-    const fpView = state !== 'start' && view === 'fp';
-    if (!fpView) updateOrbit(dt, I, state === 'start');
+    // the hill band (and the jam with it)
+    bandCtx.kid = player.mode === 'ground' ? player.pos : null;
+    bandCtx.night = dayNight.night;
+    bandCtx.zzz = dayNight.zzz;
+    bandCtx.sfx = playing ? sfx : null;
+    activeCam().getWorldPosition(bandCtx.listener);
+    band.update(dt, time, bandCtx);
+    player.bandPick = playing && player.mode === 'ground' ? band.pick(player.pos.x, player.pos.z) : null;
+    player.jamSpot = band.jam ? band.spot : null;
+    player.jamBeat = band.beat;
+
+    const fpView = state !== 'start' && view === 'fp' && !band.jam;
+    if (band.jam) updateJamCam(dt);
+    else if (!fpView) updateOrbit(dt, I, state === 'start');
     player.update(dt, I, fpView ? 'fp' : 'orbit', fpView ? 0 : camYaw());
     for (const ev of player.events) {
       if (ev === 'step' || ev === 'land' || ev === 'rung') sfx.step();
@@ -530,6 +586,14 @@
         hud.toast(hud.t(hud.isTouch ? 'touchRideHint' : 'rideHint'), 5);
       } else if (ev === 'ride-off') sfx.jump();
       else if (ev === 'ride-done') { raptors.dismount(); sfx.step(); }
+      else if (ev === 'jam') {
+        const prev = fpView ? fpCam : orbitCam;
+        if (band.startJam()) {
+          startJamCam(prev);
+          touch.reset();
+          unlock();
+        }
+      } else if (ev === 'band-asleep') hud.toast(hud.t('bandAsleep'), 4);
       else sfx.clunk();
       if (ev === 'enter-helm') hud.toast(hud.t(hud.isTouch ? 'touchHelmHint' : 'helmHint'), 4);
     }
@@ -554,6 +618,30 @@
       }
     }
     raptors.events.length = 0;
+    // the hill band: first hellos, your notes, the big finish
+    for (const e of band.events) {
+      if (e.type === 'heard') { if (playing) hud.toast(hud.t('bandHeard'), 6); }
+      else if (e.type === 'meet') { if (playing) hud.toast(hud.t('bandMeet').replace('{key}', hud.isTouch ? '🎡' : 'E'), 7); }
+      else if (e.type === 'kid-hit') player.jamHit(e.lane);
+      else if (e.type === 'result') {
+        sfx.applause(1);
+        after(0.3, () => sfx.fanfare());
+        const sets = [[0xff3b3b, 0xffc21a], [0x2f9bff, 0xffffff], [0xc04bff, 0xff4fb8]];
+        for (let i = 0; i < e.stars; i++) {
+          after(0.5 + i * 0.55, () => {
+            const a = Math.random() * Math.PI * 2;
+            world.fireworks.burst(W.BAND.x + Math.cos(a) * 5, band.stageY + 9 + Math.random() * 3, W.BAND.z - 3 + Math.sin(a) * 4, 55, 7, sets[i % sets.length], 1.5, 4);
+            after(0.12, () => sfx.pop(0.5));
+          });
+        }
+        raptors.hearRoar(W.BAND.x, W.BAND.z); // the raptors cheer along
+        if (e.first) after(2.6, () => hud.toast(hud.t('jamFirst'), 5));
+      } else if (e.type === 'jam-end') {
+        endJamCam();
+        if (!e.finished) hud.toast(hud.t('jamBye'), 3);
+      }
+    }
+    band.events.length = 0;
     // where the action is: your dino, or you when you are down on the ground
     const kid = player.offDino;
     if (kid) player.worldPos(actionPos);
@@ -619,12 +707,13 @@
       fpCam.updateProjectionMatrix();
     }
     const label = player.nearest === 'befriend' ? hud.t('befriend') + ' ' + raptors.heartsText() : null;
-    hud.update(dt, { mode: playing ? player.mode : 'none', nearest: player.nearest, label, canDismount: riding, canGetUp: player.canGetUp, gear, steer: dino.ctl.steer, view: fpView ? 'fp' : 'orbit' });
+    hud.update(dt, { mode: playing ? (band.jam ? 'jam' : player.mode) : 'none', nearest: player.nearest, label, canDismount: riding, canGetUp: player.canGetUp, gear, steer: dino.ctl.steer, view: fpView ? 'fp' : 'orbit' });
     hud.setClock(dayNight.timeText(), dayNight.icon());
     mapT -= dt;
     if (mapT <= 0 && state !== 'start') {
       mapT = 1 / 20;
       raptors.marks(raptorMarks);
+      band.mark(raptorMarks);
       if (kid) {
         mapFocus.x = actionPos.x; mapFocus.z = actionPos.z; mapFocus.kid = true;
         mapFocus.heading = player.mode === 'ride' ? player.mount.heading : player.yaw + Math.PI;
@@ -643,6 +732,7 @@
 
   function init() {
     world = new G.World(scene);
+    band = new G.Band(scene, world, hud); // before the obstacle list is copied: the band is in the way, too
     dino = new G.Dino({ platform: true, palette: 'player' });
     mama = new G.Dino({ palette: 'mama', scale: 0.78 });
     baby = new G.Dino({ palette: 'baby', scale: 0.4 });
@@ -675,7 +765,7 @@
     get state() { return state; },
     get world() { return world; }, get dino() { return dino; }, get player() { return player; },
     get mama() { return mama; }, get baby() { return baby; }, get ai() { return ai; }, get obstacles() { return obstacles; }, get sfx() { return sfx; },
-    get dayNight() { return dayNight; }, get sleeping() { return !!sleep; }, get raptors() { return raptors; },
+    get dayNight() { return dayNight; }, get sleeping() { return !!sleep; }, get raptors() { return raptors; }, get band() { return band; },
     // debug: put the kid on foot at a world position
     kidAt: (x, z) => {
       if (player.mode !== 'ground') { world.scene.attach(player.rig); player.rig.rotation.set(0, 0, 0); player.mode = 'ground'; player.mount = null; player.ride = null; }
@@ -687,8 +777,8 @@
     start, pause, setGear: (g) => setGear(g), toggleView, roar: () => doRoar(true),
     orbit: (yaw, pitch, dist) => { view = 'orbit'; orbitYaw = yaw; orbitPitch = pitch; if (dist) orbitDist = dist; },
     teleport: (x, z, h) => dino.place(x, z, h === undefined ? dino.heading : h),
-    key: (code, down) => { if (down) { if (!keys[code]) pressed[code] = (pressed[code] || 0) + 1; keys[code] = true; } else keys[code] = false; },
+    key: (code, down) => { if (down) { if (!keys[code]) { pressed[code] = (pressed[code] || 0) + 1; jamKey(code); } keys[code] = true; } else keys[code] = false; },
     look: (dx, dy) => { mouseDX += dx; mouseDY += dy; },
-    info: () => ({ state, view, gear, collected, total, mode: player.mode, x: dino.x, z: dino.z, heading: dino.heading, speed: dino.speed, p: player.pos.toArray(), pw: player.worldPos(new THREE.Vector3()).toArray(), time: dayNight.timeText(), night: +dayNight.night.toFixed(2), errors: window.__errors }),
+    info: () => ({ state, view, gear, collected, total, mode: player.mode, x: dino.x, z: dino.z, heading: dino.heading, speed: dino.speed, p: player.pos.toArray(), pw: player.worldPos(new THREE.Vector3()).toArray(), time: dayNight.timeText(), night: +dayNight.night.toFixed(2), jam: band.jam ? { st: +(band.clock - band.jam.t0).toFixed(2), hits: band.jam.hits, total: band.jam.notes.length } : null, errors: window.__errors }),
   };
 })();

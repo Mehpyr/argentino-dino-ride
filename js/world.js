@@ -14,6 +14,7 @@
     HILL: { x: -8, z: -100, r: 30, h: 10 },
     NPC_HOME: { x: -58, z: -10, r: 32 },
     RAPTOR_HOME: { x: -64, z: 76 }, // where the raptor pack starts; from there it roams the whole valley
+    BAND: { x: -8, z: -108.5, r: 15 }, // the hill band's little stage on top of the lookout hill (just north of star 9)
     VOLCANO: { x: -70, z: -430, top: 135 },
     // "Treetop Falls Hideaway" (3D model made with Meshy AI) in the mountains behind the start.
     // Model space -> world: rotate by rot around Y, scale by k, model origin at (x, z). Its waterfall feeds the river.
@@ -156,11 +157,14 @@
     if (!ISL.ok) return 1e9;
     return Math.hypot(Math.max(ISL.x0 - x, 0, x - ISL.x1), Math.max(ISL.z0 - z, 0, z - ISL.z1));
   }
+  const STAGE_Y = naturalHeight(W.BAND.x, W.BAND.z) + 0.3;
 
   function rawHeight(x, z) {
     let h = naturalHeight(x, z);
     const di = islandDist(x, z); // flat ground under and around the island
     if (di < 16) h = G.lerp(ISL.B + 0.4, h, G.smoothstep(1.5, 16, di));
+    const db = Math.hypot(x - W.BAND.x, z - W.BAND.z); // a little flat stage for the band on the hilltop
+    if (db < 17) h = G.lerp(STAGE_Y, h, G.smoothstep(11, 17, db));
     const q = riverQuery(x, z); // river bed, low banks and a gentle river valley
     if (q) {
       const hw = rv(RIV.hw, q.i), d = q.d;
@@ -757,6 +761,19 @@
         return true;
       };
       const dry = (x, z, margin) => this.heightAt(x, z) > Math.max(W.WATER_Y, waterLevel(x, z)) + margin && islandDist(x, z) > 1.5;
+      // the hill band's stage stays clear (and for trees also the view of the jam camera, south of it).
+      // Things there are still "placed" (same random numbers as always, so the rest of the valley stays exactly as it was),
+      // then cut out of the builder again.
+      const onStage = (x, z, trees) => {
+        const bx = x - W.BAND.x, bz = z - W.BAND.z;
+        return Math.hypot(bx, bz) < W.BAND.r + (trees ? 3 : 0) || (trees && bz > 0 && bz < 28 && Math.abs(bx) < 9);
+      };
+      const offStage = (b, n0, x, z, trees) => {
+        if (!onStage(x, z, trees)) return false;
+        b.pos.length = n0;
+        b.col.length = n0;
+        return true;
+      };
       const forest = (x, z) => G.fbm(noiseC, x * 0.012 + 40, z * 0.012 - 13, 2);
       const disc = (R) => {
         const a = rnd() * Math.PI * 2, r = Math.sqrt(rnd()) * R;
@@ -786,16 +803,19 @@
         const y = this.heightAt(x, z) - 0.2;
         const s = 0.85 + rnd() * 0.35;
         const type = noiseA(x * 0.02 + 99, z * 0.02);
+        const n0 = big.pos.length;
+        let ob;
         if (type > 0.1) {
           const H = araucaria(big, x, y, z, s, rnd);
-          this.obstacles.push({ x, z, y, h: H + 1, r: 0.8 * s, rh: H > 13 ? 4.4 * s : 0, kind: 'tree' });
+          ob = { x, z, y, h: H + 1, r: 0.8 * s, rh: H > 13 ? 4.4 * s : 0, kind: 'tree' };
         } else if (type < -0.2) {
           const H = conifer(big, x, y, z, s, rnd);
-          this.obstacles.push({ x, z, y, h: H, r: 1.7 * s, rh: H > 12.5 ? 1.2 : 0, kind: 'tree' });
+          ob = { x, z, y, h: H, r: 1.7 * s, rh: H > 12.5 ? 1.2 : 0, kind: 'tree' };
         } else {
           const H = roundTree(big, x, y, z, s, rnd);
-          this.obstacles.push({ x, z, y, h: H + 1, r: 1.9 * s, rh: 0, kind: 'tree' });
+          ob = { x, z, y, h: H + 1, r: 1.9 * s, rh: 0, kind: 'tree' };
         }
+        if (!offStage(big, n0, x, z, true)) this.obstacles.push(ob);
         grid.add(x, z);
       }
       // conifers on the mountain slopes (scenery only)
@@ -808,14 +828,17 @@
         grid.add(x, z);
       }
       // boulders (block the dino)
-      for (let n = 0; n < 400 && this.obstacles.filter((o) => o.kind === 'rock').length < 30; n++) {
+      let stageRocks = 0; // counted like placed ones, so everything after them stays where it was
+      for (let n = 0; n < 400 && this.obstacles.filter((o) => o.kind === 'rock').length + stageRocks < 30; n++) {
         const [x, z] = disc(138);
         const west = x < -40 && z > 10;
         if (!west && rnd() > 0.35) continue;
         if (!dry(x, z, 0.3) || !freeOf(x, z, 12, 26) || corridor(x, z) < 9 || grid.near(x, z, 8) || riverEdgeDist(x, z) < 5) continue;
         const r = 1.5 + rnd() * 1.8;
+        const n0 = big.pos.length;
         rock(big, x, this.heightAt(x, z), z, r, rnd);
-        this.obstacles.push({ x, z, r: r * 1.15, rh: 0, kind: 'rock' });
+        if (offStage(big, n0, x, z, true)) stageRocks++;
+        else this.obstacles.push({ x, z, r: r * 1.15, rh: 0, kind: 'rock' });
         grid.add(x, z);
       }
       // ferns & cycads, bushes, small rocks, logs, mushrooms (the dino just walks through them)
@@ -823,31 +846,40 @@
         const [x, z] = disc(142);
         if (!dry(x, z, 0.4) || !freeOf(x, z, 5, 12) || grid.near(x, z, 3)) continue;
         if (forest(x, z) < -0.1 && rnd() < 0.6) continue;
+        const n0 = small.pos.length;
         cycad(small, x, this.heightAt(x, z) - 0.1, z, 0.8 + rnd() * 0.6, rnd);
+        offStage(small, n0, x, z);
       }
       for (let n = 0; n < 260; n++) {
         const [x, z] = disc(145);
         if (!dry(x, z, 0.3) || !freeOf(x, z, 5, 10) || grid.near(x, z, 2.5)) continue;
+        const n0 = small.pos.length;
         bush(small, x, this.heightAt(x, z) - 0.15, z, 0.7 + rnd() * 0.7, rnd);
+        offStage(small, n0, x, z);
       }
       for (let n = 0; n < 160; n++) {
         const [x, z] = disc(145);
         if (!dry(x, z, 0.1) || !freeOf(x, z, 4, 8)) continue;
+        const n0 = small.pos.length;
         rock(small, x, this.heightAt(x, z) - 0.1, z, 0.25 + rnd() * 0.6, rnd);
+        offStage(small, n0, x, z);
       }
       for (let n = 0; n < 30; n++) {
         const [x, z] = disc(135);
         if (forest(x, z) < 0 || !dry(x, z, 0.5) || !freeOf(x, z, 8, 20) || grid.near(x, z, 4)) continue;
+        const n0 = small.pos.length;
         log(small, x, this.heightAt(x, z) - 0.15, z, 0.9 + rnd() * 0.3, rnd);
+        offStage(small, n0, x, z);
       }
       for (let n = 0; n < 120; n++) {
         const [x, z] = disc(140);
         if (forest(x, z) < 0.05 || !dry(x, z, 0.4) || !freeOf(x, z, 3, 8)) continue;
-        const k = 2 + ((rnd() * 3) | 0);
+        const k = 2 + ((rnd() * 3) | 0), n0 = small.pos.length;
         for (let i = 0; i < k; i++) {
           const mx = x + (rnd() - 0.5) * 1.6, mz = z + (rnd() - 0.5) * 1.6;
           mushroom(small, mx, this.heightAt(mx, mz) - 0.03, mz, 0.7 + rnd() * 0.8, rnd);
         }
+        offStage(small, n0, x, z);
       }
       // flower patches
       const flowerCols = [0xffd93b, 0xff7eb6, 0xffffff, 0xb07cff, 0xff8a3d, 0xff5a5a, 0x7fd0ff];
@@ -1121,7 +1153,7 @@
         ctx.fill();
       }
       for (const o of this.obstacles) {
-        if (o.kind === 'island') continue;
+        if (o.kind === 'island' || o.kind === 'band') continue;
         ctx.fillStyle = o.kind === 'tree' ? 'rgba(38,92,40,0.85)' : 'rgba(110,105,98,0.9)';
         ctx.beginPath();
         ctx.arc(toPx(o.x), toPx(o.z), Math.max(1.6, (o.kind === 'tree' ? 2.4 : o.r) / range * size * 0.5), 0, Math.PI * 2);
