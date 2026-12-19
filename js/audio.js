@@ -483,6 +483,100 @@
       this.env(g, t, 0.06, 0.01, 0.16);
       o.connect(g); g.connect(this.master);
     }
+
+    // ---- Rexi, the baby T-rex ----
+    // a toot: buzzing "pfffrrt" (a low sawtooth fluttering through a soft filter) with a breathy hiss;
+    // three kinds: 0 = normal, 1 = long and low, 2 = short and squeaky
+    fart(vol, kind) {
+      if (!this.ready || vol < 0.01) return;
+      const ctx = this.ctx, t = ctx.currentTime + 0.01, k = kind === undefined ? (Math.random() * 3) | 0 : kind;
+      const dur = [0.6, 1.0, 0.38][k] * (0.85 + Math.random() * 0.3), f0 = [92, 68, 150][k] * (0.9 + Math.random() * 0.2);
+      const o = this.osc('sawtooth', f0, t, dur + 0.05);
+      o.frequency.linearRampToValueAtTime(f0 * 1.25, t + dur * 0.25);
+      o.frequency.linearRampToValueAtTime(f0 * (k === 2 ? 2.1 : 0.72), t + dur);
+      const flutter = ctx.createOscillator();
+      flutter.type = 'square';
+      flutter.frequency.setValueAtTime(26 + Math.random() * 10, t);
+      flutter.frequency.linearRampToValueAtTime(k === 2 ? 44 : 18, t + dur);
+      const am = this.gain(0.6), depth = this.gain(0.4);
+      flutter.connect(depth); depth.connect(am.gain);
+      const lp = this.filter('lowpass', 420, 5);
+      lp.frequency.setValueAtTime(380, t);
+      lp.frequency.linearRampToValueAtTime(k === 2 ? 1500 : 900, t + dur * 0.3);
+      lp.frequency.linearRampToValueAtTime(300, t + dur);
+      const env = this.gain(0);
+      env.gain.setValueAtTime(0.0001, t);
+      env.gain.exponentialRampToValueAtTime(0.55 * vol, t + 0.03);
+      env.gain.setValueAtTime(0.55 * vol, t + dur * 0.7);
+      env.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      o.connect(lp); lp.connect(am); am.connect(env); env.connect(this.master);
+      flutter.start(t); flutter.stop(t + dur + 0.05);
+      const n = this.noiseSrc(t, dur + 0.05), bp = this.filter('bandpass', 280, 1.1), ng = this.gain(0);
+      this.env(ng, t, 0.16 * vol, 0.02, dur);
+      n.connect(bp); bp.connect(ng); ng.connect(this.master);
+    }
+    // the egg cracks: two sharp little clicks
+    crack(vol) {
+      if (!this.ready || vol < 0.01) return;
+      const t = this.ctx.currentTime + 0.01;
+      [0, 0.06].forEach(function (d, i) {
+        const n = this.noiseSrc(t + d, 0.06), hp = this.filter('highpass', 1800 + i * 900, 0.7), g = this.gain(0);
+        this.env(g, t + d, (i ? 0.16 : 0.24) * vol, 0.002, 0.035);
+        n.connect(hp); hp.connect(g); g.connect(this.master);
+      }, this);
+      const o = this.osc('triangle', 1200, t, 0.06), g2 = this.gain(0);
+      o.frequency.exponentialRampToValueAtTime(700, t + 0.05);
+      this.env(g2, t, 0.06 * vol, 0.002, 0.04);
+      o.connect(g2); g2.connect(this.master);
+    }
+    // a peep from inside the egg
+    peep(vol) {
+      if (!this.ready || vol < 0.01) return;
+      const t = this.ctx.currentTime + 0.01;
+      [0, 0.16].forEach(function (d) {
+        const o = this.osc('sine', 1500, t + d, 0.12), g = this.gain(0);
+        o.frequency.exponentialRampToValueAtTime(2300, t + d + 0.07);
+        o.frequency.exponentialRampToValueAtTime(1900, t + d + 0.11);
+        this.env(g, t + d, 0.1 * vol, 0.01, 0.09);
+        o.connect(g); g.connect(this.master);
+      }, this);
+    }
+    // Rexi's voice: a tiny, wobbly "rawr" (long: the very first one, out of the egg)
+    squeak(pitch, vol, long) {
+      if (!this.ready || vol < 0.01) return;
+      const ctx = this.ctx, t = ctx.currentTime + 0.01, p = pitch || 1, dur = (long ? 0.62 : 0.3) / Math.sqrt(p), f = 430 * p;
+      const out = this.gain(0);
+      out.gain.setValueAtTime(0.0001, t);
+      out.gain.exponentialRampToValueAtTime(0.3 * vol, t + 0.03);
+      out.gain.setValueAtTime(0.3 * vol, t + dur * 0.6);
+      out.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      const lp = this.filter('lowpass', 2600 * p, 2);
+      lp.connect(out); out.connect(this.master);
+      const vib = ctx.createOscillator();
+      vib.frequency.value = 11;
+      [[1, 'triangle', 0.7], [2, 'sawtooth', 0.1]].forEach(function (q) {
+        const o = this.osc(q[1], f * q[0] * 0.85, t, dur + 0.05);
+        o.frequency.linearRampToValueAtTime(f * q[0] * 1.3, t + dur * 0.35);
+        o.frequency.linearRampToValueAtTime(f * q[0] * 0.9, t + dur);
+        const vg = this.gain(f * q[0] * 0.04);
+        vib.connect(vg); vg.connect(o.frequency);
+        const og = this.gain(q[2]);
+        o.connect(og); og.connect(lp);
+      }, this);
+      vib.start(t); vib.stop(t + dur + 0.05);
+    }
+    // giggles: "hi-hi-hi-hi"
+    giggle(vol) {
+      if (!this.ready || vol < 0.01) return;
+      const t = this.ctx.currentTime + 0.01;
+      [900, 830, 770, 700].forEach(function (f, i) {
+        const t0 = t + i * 0.11, o = this.osc('triangle', f, t0, 0.09), g = this.gain(0);
+        o.frequency.linearRampToValueAtTime(f * 1.25, t0 + 0.03);
+        o.frequency.linearRampToValueAtTime(f * 0.9, t0 + 0.08);
+        this.env(g, t0, 0.16 * vol, 0.008, 0.07);
+        o.connect(g); g.connect(this.master);
+      }, this);
+    }
   }
 
   G.SoundFX = SoundFX;

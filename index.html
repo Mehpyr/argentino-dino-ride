@@ -28,6 +28,7 @@
     <canvas id="minimap" width="340" height="340"></canvas>
     <div id="buttons">
       <button class="round hidden" id="btn-spy" data-i18n-title="tipSpy">🔭</button>
+      <button class="round hidden" id="btn-toot" data-i18n-title="tipToot">💨</button>
       <button class="round" id="btn-view" data-i18n-title="tipView">🎥</button>
       <button class="round" id="btn-roar" data-i18n-title="tipRoar">📣</button>
       <button class="round" id="btn-sound" data-i18n-title="tipSound">🔊</button>
@@ -87,6 +88,7 @@
       <button class="tbtn" id="t-slower">－</button>
       <button class="tbtn" id="t-view">🎥</button>
     </div>
+    <button class="tbtn hidden" id="t-toot">💨</button>
   </div>
 
   <div id="overlay">
@@ -111,6 +113,7 @@
       <div class="big">🎉 🦕 ⭐</div>
       <h2 data-i18n="allFound"></h2>
       <p data-i18n="allFoundSub"></p>
+      <p id="win-egg" class="egg-news hidden" data-i18n="winEgg"></p>
       <button class="play-btn" id="btn-keep" data-i18n="keep"></button>
       <button class="play-btn secondary" id="btn-again" data-i18n="again"></button>
     </div>
@@ -132,6 +135,8 @@
   <script src="js/band-model.js"></script>
   <script src="js/band.js"></script>
   <script src="js/player.js"></script>
+  <script src="js/pet-model.js"></script>
+  <script src="js/pet.js"></script>
   <script src="js/hud.js"></script>
   <script src="js/main.js"></script>
   <script>

@@ -31,6 +31,7 @@ It then starts full-screen from its own icon and also works offline.
 | A / D (at the wheel) | steer |
 | W / S (at the wheel) | faster / slower (Stop · Slow · Walk · Fast) |
 | R | dino call (the mama and baby dino answer, the raptors chirp, Paula toots back) |
+| F (touch: 💨) | Rexi, your baby T-rex, toots – once it has hatched (every dino nearby squeals and runs off for a moment) |
 | C | switch between terrace view and outside view (mouse wheel zooms) |
 | M / Esc | sound on/off / pause |
 
@@ -52,7 +53,17 @@ It then starts full-screen from its own icon and also works offline.
 - **The telescope at the very top**: on the upper deck it stands on a little lookout step. Press **E** to take it
   (tripod and all) – from then on **T** (or 🔭) lets you look through it wherever you walk, on foot or on your
   dino's terrace. While you look through a telescope, the glowing 🎡 button (or **E**) takes you back.
-- 10 stars with light beacons and a minimap; collecting all of them starts a firework.
+- 10 stars with light beacons and a minimap; collecting all of them starts a firework – and the reward:
+- **Rexi, the baby T-rex**: an egg waits in a straw nest on the crate by the hut's front window. It wiggles with
+  every star you find and gets little cracks. Once you have all stars it glows – go and look: it hatches! Rexi
+  (pink, big eyes, a leaf tuft on its head) hops down to you and from then on follows you everywhere: on the
+  terrace, down and up the rope ladder, through the valley and the water, up the stairs and the spiral staircase
+  of Treetop Island, and it rides along behind you on the big raptor. When you stand still it trots round to where
+  you can see it; when you go to bed it curls up beside your bed; when you jam with the band it dances.
+  **F** (touch: 💨) makes Rexi toot: a little green cloud, a giggle – and every dino nearby gives a small roar or
+  squawk, shakes its head and runs off for a moment (the raptors dash away and come back, Paula and Anton stop the
+  music and hop away, the mama and baby dino waddle off; your own dino only grumbles, so it never walks away with
+  you). Rexi is remembered on the device – also after "Play again" and the next time you start the game.
 - A wild mama dino and her baby wander around their meadow.
 - On the dino: terrace with railing, steering wheel with speed lever and reins to the
   bridle, bamboo hut (door, windows, bed with patchwork blanket and teddy, nightstand,
@@ -102,6 +113,7 @@ It then starts full-screen from its own icon and also works offline.
 | `js/raptor-model.js` / `js/raptors.js` | low-poly raptor (feathers, big eyes, leg IK) / the raptor pack: roaming, greeting, trust, riding |
 | `js/band-model.js` / `js/band.js` | Paula Parasaurolophus, Anton Ankylosaurus and their instruments / the hill band: music on the audio clock, animations, the jam rhythm game |
 | `js/player.js` | the kid: on the terrace (walking, collisions, wheel/telescope/bed), climbing, on foot in the valley, riding |
+| `js/pet-model.js` / `js/pet.js` | Rexi the baby T-rex and its egg / hatching, following the kid's way everywhere, tooting, remembering it |
 | `js/hud.js` / `js/main.js` | texts (EN/DE), HUD, minimap, touch controls / game loop, input, NPC dinos |
 | `js/audio.js` | all sounds, synthesized with WebAudio |
 | `manifest.webmanifest`, `sw.js`, `icons/` | app install data, offline cache, app icon (`icons/icon.svg` is the source) |
@@ -123,9 +135,13 @@ It then starts full-screen from its own icon and also works offline.
   `js/band-model.js` – the drum rock and the tree are placed where his club lands.
 - Day length: `HOUR_SECONDS` (real seconds per game hour) in `G.DAYNIGHT` in `js/daynight.js`;
   there you also find the start time, nap/wake-up times and the sky colors.
+- Rexi: where the egg lies (`NEST`), how far behind you Rexi walks (`FOLLOW`), its speeds and the hatching timeline
+  (`HATCH`) in `js/pet.js`; looks and colours in `js/pet-model.js`; how far a toot can be smelled (`SMELL`) in
+  `onToot` in `js/main.js`.
 - Texts: all game texts (English and German) are in `TEXT` in `js/hud.js`.
 - URL options: `?lang=de` or `?lang=en`, `?view=orbit`, `?q=low` (no shadows, for slow devices),
-  `?time=21` (start at a given hour, e.g. to test the night).
+  `?time=21` (start at a given hour, e.g. to test the night), `?rexi=egg` (forget Rexi: a new egg waits in the
+  hut), `?rexi=ready` (the egg is about to hatch), `?rexi=hatched` (Rexi is already there).
 
 ## Publishing
 

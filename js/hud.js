@@ -53,15 +53,21 @@
       credits: 'Treetop Falls island: 3D model made with Meshy AI (meshy.ai)',
       viewFp: 'View: on the terrace', viewOrbit: 'View: watch the dino',
       soundOn: 'Sound on', soundOff: 'Sound off',
-      tipView: 'Change view (C)', tipRoar: 'Dino call (R)', tipSound: 'Sound on / off (M)', tipPause: 'Pause (Esc)', tipJamStop: 'Stop jamming (E)', tipSpy: 'Telescope (T)',
+      tipView: 'Change view (C)', tipRoar: 'Dino call (R)', tipSound: 'Sound on / off (M)', tipPause: 'Pause (Esc)', tipJamStop: 'Stop jamming (E)', tipSpy: 'Telescope (T)', tipToot: 'Rexi toots (F)',
+      winEgg: 'Psst… the egg in the hut is wiggling! Go and have a look! 🥚',
+      eggHint: 'The egg in the hut is wiggling – go and have a look! 🥚',
+      rexiHello: 'Look – a baby T-rex! Say hello to Rexi! 🦖💕',
+      rexiFollows: 'Rexi follows you everywhere now! Press {key} and Rexi toots! 💨',
+      toots: ['Pfffrt! 💨', 'Toot toot! 💨', 'Oops – Rexi tooted! 💨', 'Excuse me! 💨'],
+      tootsRun: ['Pfffrt! 💨 Pee-yew – everybody runs away!', 'Toot! 💨 The dinos run off – what a smell!', 'Oops! 💨 Even the dinos hold their noses!'],
       controls: [
         ['W A S D', 'walk'], ['Mouse', 'look around'], ['Shift', 'run'], ['Space', 'jump'],
         ['E', 'wheel / telescope / bed / ladder / raptors / band'], ['A / D', 'steer (at the wheel)'], ['W / S', 'faster / slower (at the wheel)'],
-        ['A S D', 'jam: toot / boom / tok'], ['T', 'your telescope (once you have found it)'], ['R', 'dino call'], ['C', 'change view'], ['M', 'sound on / off'], ['Esc', 'pause'],
+        ['A S D', 'jam: toot / boom / tok'], ['T', 'your telescope (once you have found it)'], ['F', 'Rexi toots 💨', 'pet'], ['R', 'dino call'], ['C', 'change view'], ['M', 'sound on / off'], ['Esc', 'pause'],
       ],
       touchControls: [
         ['Stick', 'walk – steer at the wheel'], ['Swipe', 'look around'], ['🎡', 'wheel / telescope / bed / ladder / raptors / band'],
-        ['＋ －', 'faster / slower'], ['⤒', 'jump'], ['📣', 'dino call'], ['🎥', 'change view'], ['🔭', 'your telescope (once you have found it)'], ['🎺 🥁 🌳', 'jam with the band'],
+        ['＋ －', 'faster / slower'], ['⤒', 'jump'], ['📣', 'dino call'], ['🎥', 'change view'], ['🔭', 'your telescope (once you have found it)'], ['💨', 'Rexi toots', 'pet'], ['🎺 🥁 🌳', 'jam with the band'],
       ],
     },
     de: {
@@ -112,15 +118,21 @@
       credits: 'Baumhaus-Insel: 3D-Modell erstellt mit Meshy AI (meshy.ai)',
       viewFp: 'Ansicht: auf der Terrasse', viewOrbit: 'Ansicht: Dino von außen',
       soundOn: 'Ton an', soundOff: 'Ton aus',
-      tipView: 'Ansicht wechseln (C)', tipRoar: 'Dino-Ruf (R)', tipSound: 'Ton an / aus (M)', tipPause: 'Pause (Esc)', tipJamStop: 'Aufhören (E)', tipSpy: 'Fernrohr (T)',
+      tipView: 'Ansicht wechseln (C)', tipRoar: 'Dino-Ruf (R)', tipSound: 'Ton an / aus (M)', tipPause: 'Pause (Esc)', tipJamStop: 'Aufhören (E)', tipSpy: 'Fernrohr (T)', tipToot: 'Rexi pupst (F)',
+      winEgg: 'Psst… das Ei im Häuschen wackelt! Geh schnell nachschauen! 🥚',
+      eggHint: 'Das Ei im Häuschen wackelt – geh schnell nachschauen! 🥚',
+      rexiHello: 'Schau – ein Baby-T-Rex! Sag Hallo zu Rexi! 🦖💕',
+      rexiFollows: 'Rexi folgt dir jetzt überallhin! Drück {key}, dann pupst Rexi! 💨',
+      toots: ['Pffffrt! 💨', 'Pups! 💨', 'Hoppla – Rexi hat gepupst! 💨', 'Entschuldigung! 💨'],
+      tootsRun: ['Pffffrt! 💨 Puh – alle laufen weg!', 'Pups! 💨 Die Dinos rennen davon – was für ein Gestank!', 'Hoppla! 💨 Sogar die Dinos halten sich die Nase zu!'],
       controls: [
         ['W A S D', 'laufen'], ['Maus', 'umschauen'], ['Umschalt', 'rennen'], ['Leertaste', 'springen'],
         ['E', 'Steuerrad / Fernrohr / Bett / Leiter / Raptoren / Band'], ['A / D', 'lenken (am Steuerrad)'], ['W / S', 'schneller / langsamer (am Steuerrad)'],
-        ['A S D', 'jammen: Tröt / Bumm / Tock'], ['T', 'dein Fernrohr (wenn du es gefunden hast)'], ['R', 'Dino-Ruf'], ['C', 'Ansicht wechseln'], ['M', 'Ton an / aus'], ['Esc', 'Pause'],
+        ['A S D', 'jammen: Tröt / Bumm / Tock'], ['T', 'dein Fernrohr (wenn du es gefunden hast)'], ['F', 'Rexi pupst 💨', 'pet'], ['R', 'Dino-Ruf'], ['C', 'Ansicht wechseln'], ['M', 'Ton an / aus'], ['Esc', 'Pause'],
       ],
       touchControls: [
         ['Stick', 'laufen – am Steuerrad lenken'], ['Wischen', 'umschauen'], ['🎡', 'Steuerrad / Fernrohr / Bett / Leiter / Raptoren / Band'],
-        ['＋ －', 'schneller / langsamer'], ['⤒', 'springen'], ['📣', 'Dino-Ruf'], ['🎥', 'Ansicht wechseln'], ['🔭', 'dein Fernrohr (wenn du es gefunden hast)'], ['🎺 🥁 🌳', 'mit der Band jammen'],
+        ['＋ －', 'schneller / langsamer'], ['⤒', 'springen'], ['📣', 'Dino-Ruf'], ['🎥', 'Ansicht wechseln'], ['🔭', 'dein Fernrohr (wenn du es gefunden hast)'], ['💨', 'Rexi pupst', 'pet'], ['🎺 🥁 🌳', 'mit der Band jammen'],
       ],
     },
   };
@@ -195,7 +207,7 @@
       this.gearBtns.forEach((b, i) => { b.querySelector('.tx').textContent = this.t('gears')[i]; });
       document.querySelectorAll('.lang button').forEach((b) => b.classList.toggle('active', b.dataset.lang === this.lang));
       document.querySelectorAll('.ctrl-switch button').forEach((b) => b.classList.toggle('active', (b.dataset.ctrl === 'touch') === this.isTouch));
-      const list = this.isTouch ? this.t('touchControls') : this.t('controls');
+      const list = (this.isTouch ? this.t('touchControls') : this.t('controls')).filter((r) => r[2] !== 'pet' || this.pet); // Rexi's key only once it has hatched
       $('controls').innerHTML = list.map((r) => {
         const keys = r[0].split(' ').map((k) => (k === '/' ? '/' : '<span class="key">' + k + '</span>')).join(' ');
         return '<span class="k">' + keys + '</span><span>' + r[1] + '</span>';
@@ -225,6 +237,18 @@
       this.showHud(true);
     }
     showWin(on) { $('win').classList.toggle('hidden', !on); }
+    // Rexi has hatched: its 💨 buttons and its key in the controls list
+    setPet(on) {
+      this.pet = !!on;
+      $('btn-toot').classList.toggle('hidden', !on);
+      $('t-toot').classList.toggle('hidden', !on);
+      this.applyTexts();
+    }
+    hintToot(on) {
+      $('btn-toot').classList.toggle('active', !!on);
+      $('t-toot').classList.toggle('glow', !!on);
+    }
+    pick(k) { const a = this.t(k); return a[(Math.random() * a.length) | 0]; }
     toast(msg, secs) {
       const el = $('toast');
       el.textContent = msg;
@@ -415,7 +439,7 @@
       });
       const lookEnd = (e) => { if (e.pointerId === this.lookId) this.lookId = null; };
       for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) canvas.addEventListener(ev, lookEnd);
-      const map = [['t-use', 'use'], ['t-jump', 'jump'], ['t-roar', 'roar'], ['t-faster', 'faster'], ['t-slower', 'slower'], ['t-view', 'view']];
+      const map = [['t-use', 'use'], ['t-jump', 'jump'], ['t-roar', 'roar'], ['t-faster', 'faster'], ['t-slower', 'slower'], ['t-view', 'view'], ['t-toot', 'toot']];
       for (const m of map) $(m[0]).addEventListener('pointerdown', (e) => { e.preventDefault(); this.edges[m[1]] = true; });
     }
     releaseJoy() {

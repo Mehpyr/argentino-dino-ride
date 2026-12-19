@@ -43,9 +43,9 @@
   // ---------- game state ----------
   const GEARS = [0, 2.2, 4.2, 6.5]; // m/s: stop, slow, walk, fast
   const IDLE = { mx: 0, my: 0, lookX: 0, lookY: 0, jump: false, run: false, interact: false, steer: 0 };
-  let world, dino, mama, baby, dinos, obstacles, player, ai, mapBg, dayNight, raptors, band, total = 0;
+  let world, dino, mama, baby, dinos, obstacles, player, ai, mapBg, dayNight, raptors, band, pet, total = 0;
   const START_H = params.has('time') ? G.clamp(parseFloat(params.get('time')) || 0, 0, 24) : G.DAYNIGHT.START_HOUR;
-  let sleep = null, duskShown = false, fallsShown = false, isleShown = false, spyReq = false;
+  let sleep = null, duskShown = false, fallsShown = false, isleShown = false, spyReq = false, tootReq = false, tootHintT = 0;
   const sfx = new G.SoundFX();
   let state = 'loading'; // loading | start | play | pause | win
   let view = params.get('view') === 'orbit' ? 'orbit' : 'fp';
@@ -58,6 +58,8 @@
   const rideCtl = { throttle: 0, turn: 0, sprint: false, jump: false };
   const raptorMarks = [];
   const bandCtx = { kid: null, listener: new THREE.Vector3(), night: 0, zzz: null, sfx: null };
+  const petCtx = { player: null, playing: false, jam: false, beat: 0, zzz: null, hearts: null, sparkles: null, puffs: null, island: false };
+  const camP = new THREE.Vector3();
   const jamFrom = { pos: new THREE.Vector3(), look: new THREE.Vector3() }, jamLook = new THREE.Vector3();
   let jamBlend = 0;
   let orbitBase = 0;
@@ -145,6 +147,7 @@
       roar: !!pressed.KeyR || touch.take('roar'),
       view: !!(pressed.KeyC || pressed.KeyV) || touch.take('view'),
       spy: !!pressed.KeyT,
+      toot: !!pressed.KeyF || touch.take('toot'),
       mute: !!pressed.KeyM,
     };
     // on touch, flicking the stick up/down at the wheel changes the speed
@@ -163,6 +166,16 @@
       this.d = d; this.home = home; this.leader = leader;
       this.target = null; this.wait = 1 + Math.random() * 2; this.stuck = 0;
       this.lx = d.x; this.lz = d.z;
+      this.fleeT = 0; this.fleeX = 0; this.fleeZ = 0;
+    }
+    // Rexi tooted: off we go for a moment (away from the smell)
+    flee(x, z) {
+      this.fleeT = 4.5;
+      this.fleeX = x;
+      this.fleeZ = z;
+      this.target = null;
+      this.wait = 2 + Math.random() * 3;
+      this.d.speed = Math.max(this.d.speed, 1.2);
     }
     pick(awayFrom) {
       for (let i = 0; i < 30; i++) {
@@ -179,6 +192,14 @@
       const v = Math.hypot(d.x - this.lx, d.z - this.lz) / dt;
       this.lx = d.x;
       this.lz = d.z;
+      if (this.fleeT > 0) {
+        this.fleeT -= dt;
+        d.sleeping = false;
+        const diff = G.angleDiff(d.heading, Math.atan2(d.x - this.fleeX, d.z - this.fleeZ));
+        d.ctl.steer = G.clamp(-diff * 1.8, -1, 1);
+        d.ctl.targetSpeed = this.leader ? 3.6 : 3.0;
+        return;
+      }
       // wild dinos sleep at night (standing, head down)
       if (dayNight.night > 0.65) d.sleeping = true;
       else if (dayNight.night < 0.3) d.sleeping = false;
@@ -254,6 +275,42 @@
     raptors.hearRoar(dino.x, dino.z);
     band.hearRoar(dino.x, dino.z);
   }
+  // how loud something at world position p is, heard from the camera (1 = right here, 0 = range metres away)
+  function volAt(p, range) {
+    activeCam().getWorldPosition(camP);
+    return G.clamp(1 - camP.distanceTo(p) / range, 0, 1);
+  }
+  // Rexi tooted at world position at: pfffrt! Every dino close enough smells it: a little roar, and off they run
+  function onToot(at) {
+    const SMELL = 40;
+    sfx.fart(0.35 + 0.65 * volAt(at, 40));
+    let n = 0;
+    // the mama and baby dino: a small roar, a head shake, and they waddle off for a moment
+    [[mama, ai[0], 1.7], [baby, ai[1], 2.6]].forEach((r) => {
+      const d = r[0], dist = Math.max(0, Math.hypot(d.x - at.x, d.z - at.z) - 4 * d.s);
+      if (dist > SMELL) return;
+      n++;
+      after(0.4 + dist * 0.02, () => {
+        d.sleeping = false;
+        d.roar(r[2]);
+        d.shakeHead();
+        sfx.roar(r[2], 0.12 + 0.5 * volAt(d.headW, 170));
+        r[1].flee(at.x, at.z);
+      });
+    });
+    // your own dino: a little grumble and a head shake (it stays where it is – you might be on its back)
+    if (Math.max(0, Math.hypot(dino.x - at.x, dino.z - at.z) - 4) < SMELL) {
+      n++;
+      after(0.5, () => {
+        if (!dino.roaring) { dino.roar(1.6); sfx.roar(1.6, 0.12 + 0.4 * volAt(dino.headW, 170)); }
+        dino.shakeHead();
+      });
+    }
+    n += raptors.smell(at.x, at.z, 30);
+    if (band.smell(at.x, at.z, 32)) n += 2;
+    hud.toast(hud.pick(n > 0 ? 'tootsRun' : 'toots'), 2.6);
+    if (tootHintT > 0) { tootHintT = 0; hud.hintToot(false); }
+  }
   function toggleView() {
     view = view === 'fp' ? 'orbit' : 'fp';
     if (view === 'orbit') { orbitYaw = 0.7; orbitPitch = 0.42; }
@@ -298,6 +355,7 @@
         collected++;
         sfx.chime();
         hud.setStars(collected, total, true);
+        pet.setStars(collected, total); // the egg in the hut wiggles
         hud.toast('⭐ ' + hud.t('starFound').replace('{n}', collected).replace('{t}', total));
         if (collected >= total) win();
       }
@@ -349,6 +407,7 @@
     setGear(0, true);
     fireT = 9;
     fireNext = 0;
+    $('win-egg').classList.toggle('hidden', !pet.allStars()); // the reward: the egg in the hut is about to hatch
     after(0.4, () => sfx.fanfare());
     after(1.0, () => doRoar(true));
     after(1.8, () => { unlock(); hud.showWin(true); });
@@ -373,6 +432,7 @@
     for (const d of dinos) { d.sleeping = false; d.sleepAmt = 0; }
     raptors.reset();
     band.reset();
+    pet.reset();
     resetTelescope();
     applyViewOffset();
   }
@@ -419,6 +479,7 @@
     hud.hideOverlay();
     applyViewOffset();
     if (first) hud.toast(startHint(), 6);
+    if (first && pet.state === 'ready') after(6.5, () => hud.toast(hud.t('eggHint'), 6)); // all stars found last time, the egg still waits
     lock();
   }
   function pause() {
@@ -430,14 +491,21 @@
   $('btn-help').addEventListener('click', () => { if (state === 'play') pause(); });
   $('btn-view').addEventListener('click', () => { if (state === 'play') toggleView(); });
   $('btn-spy').addEventListener('click', () => { if (state === 'play') spyReq = true; });
+  $('btn-toot').addEventListener('click', () => { if (state === 'play') tootReq = true; });
   $('btn-roar').addEventListener('click', () => { if (state === 'play') doRoar(); });
   $('btn-sound').addEventListener('click', toggleMute);
-  $('btn-keep').addEventListener('click', () => { hud.showWin(false); state = 'play'; lock(); });
+  $('btn-keep').addEventListener('click', () => {
+    hud.showWin(false);
+    state = 'play';
+    if (pet.state === 'ready') hud.toast(hud.t('eggHint'), 7);
+    lock();
+  });
   $('btn-again').addEventListener('click', () => {
     hud.showWin(false);
     resetGame();
     state = 'play';
     hud.toast(startHint(), 5);
+    if (pet.state === 'ready') after(5.5, () => hud.toast(hud.t('eggHint'), 6));
     lock();
   });
 
@@ -541,8 +609,10 @@
       if (inp.view) toggleView();
       if (inp.roar) doRoar();
       if (inp.spy || spyReq) toggleSpy();
+      if ((inp.toot || tootReq) && !sleep) pet.toot();
     }
     spyReq = false;
+    tootReq = false;
     if (playing && jamming && inp.interact) band.stop();
     if (inp.mute) toggleMute();
     if (playing) {
@@ -693,6 +763,43 @@
       }
     }
     band.events.length = 0;
+    // Rexi: the egg, hatching, following you, tooting
+    petCtx.player = player;
+    petCtx.playing = playing;
+    petCtx.jam = !!band.jam;
+    petCtx.beat = band.beat;
+    petCtx.zzz = dayNight.zzz;
+    petCtx.hearts = raptors.hearts;
+    petCtx.sparkles = world.sparkles;
+    petCtx.puffs = world.puffs;
+    petCtx.island = !!player.islandWalk;
+    pet.update(dt, time, petCtx);
+    for (const e of pet.events) {
+      const v = e.at ? volAt(e.at, 30) : 1;
+      if (e.type === 'toot') onToot(e.at);
+      else if (e.type === 'crack') sfx.crack(0.3 + 0.7 * v);
+      else if (e.type === 'peep') { if (playing) sfx.peep(v); }
+      else if (e.type === 'pop') {
+        sfx.pop(0.9);
+        after(0.12, () => sfx.chime());
+        world.sparkles.burst(e.at.x, e.at.y + 0.1, e.at.z, 40, 2.6, [0xffd23a, 0xffffff, 0xff8fa5, 0x7fd0ff], 0.9, 3);
+        hud.toast(hud.t('rexiHello'), 4);
+      } else if (e.type === 'squeak') {
+        const vol = (e.vol || 0.8) * (0.25 + 0.75 * v), pitch = e.pitch, long = e.long;
+        if (e.delay) after(e.delay, () => sfx.squeak(pitch, vol, long));
+        else sfx.squeak(pitch, vol, long);
+      } else if (e.type === 'giggle') sfx.giggle(0.25 + 0.75 * v);
+      else if (e.type === 'hatched') {
+        sfx.fanfare();
+        hud.setPet(true);
+        hud.hintToot(true); // the 💨 button glows until you try it
+        tootHintT = 15;
+        hud.toast(hud.t('rexiFollows').replace('{key}', hud.isTouch ? '💨' : 'F'), 8);
+      } else if (e.type === 'poof') sfx.pop(0.3 * (0.3 + 0.7 * v));
+      else if (e.type === 'hop') sfx.jump();
+      else if (e.type === 'land') sfx.step();
+    }
+    if (tootHintT > 0) { tootHintT -= dt; if (tootHintT <= 0) hud.hintToot(false); }
     // where the action is: your dino, or you when you are down on the ground
     const kid = player.offDino;
     if (kid) player.worldPos(actionPos);
@@ -804,6 +911,8 @@
     raptorCtx.dino = dino;
     raptorCtx.dinos = dinos;
     dayNight = new G.DayNight({ scene, world, hemi, sun, moon: moonLight, lamps: dino.lamps });
+    pet = new G.Pet(scene, world, dino, { force: params.get('rexi') });
+    hud.setPet(pet.hatched);
     mapBg = world.makeMapCanvas(170, 256);
     total = world.stars.length;
     resetGame();
@@ -822,7 +931,9 @@
     get state() { return state; },
     get world() { return world; }, get dino() { return dino; }, get player() { return player; },
     get mama() { return mama; }, get baby() { return baby; }, get ai() { return ai; }, get obstacles() { return obstacles; }, get sfx() { return sfx; },
-    get dayNight() { return dayNight; }, get sleeping() { return !!sleep; }, get raptors() { return raptors; }, get band() { return band; },
+    get dayNight() { return dayNight; }, get sleeping() { return !!sleep; }, get raptors() { return raptors; }, get band() { return band; }, get pet() { return pet; },
+    toot: () => pet.toot(),
+    winNow: () => { for (const s of world.stars) if (!s.collected) { world.collectStar(s); collected++; } hud.setStars(collected, total); win(); },
     // debug: put the kid on foot at a world position (y: on the island, at that height)
     kidAt: (x, z, y) => {
       if (player.mode !== 'ground') { world.scene.attach(player.rig); player.rig.rotation.set(0, 0, 0); player.mode = 'ground'; player.mount = null; player.ride = null; }
@@ -840,6 +951,6 @@
     look: (dx, dy) => { mouseDX += dx; mouseDY += dy; },
     cam: (p, t, fov) => { debugCam = p ? { p, t, fov } : null; },
     walkDebug: (x, z, up) => world.debugWalk(x, z, up),
-    info: () => ({ state, view, gear, collected, total, mode: player.mode, spy: player.spying, spyglass: player.spyglass, nearest: player.nearest, x: dino.x, z: dino.z, heading: dino.heading, speed: dino.speed, p: player.pos.toArray(), pw: player.worldPos(new THREE.Vector3()).toArray(), time: dayNight.timeText(), night: +dayNight.night.toFixed(2), jam: band.jam ? { st: +(band.clock - band.jam.t0).toFixed(2), hits: band.jam.hits, total: band.jam.notes.length } : null, errors: window.__errors }),
+    info: () => ({ state, view, gear, collected, total, mode: player.mode, spy: player.spying, spyglass: player.spyglass, nearest: player.nearest, x: dino.x, z: dino.z, heading: dino.heading, speed: dino.speed, p: player.pos.toArray(), pw: player.worldPos(new THREE.Vector3()).toArray(), time: dayNight.timeText(), night: +dayNight.night.toFixed(2), jam: band.jam ? { st: +(band.clock - band.jam.t0).toFixed(2), hits: band.jam.hits, total: band.jam.notes.length } : null, pet: pet.info(), errors: window.__errors }),
   };
 })();

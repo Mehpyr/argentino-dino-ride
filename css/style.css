@@ -149,6 +149,10 @@ button { font-family: inherit; touch-action: manipulation; }
   background: rgba(22, 34, 46, 0.55); box-shadow: 0 3px 10px rgba(0, 0, 0, 0.25);
 }
 .tbtn.glow { background: #ffd23a; color: #4a3000; animation: pulse 1.2s infinite; }
+/* Rexi's toot: a big button above the others (it appears once Rexi has hatched) */
+#t-toot { position: absolute; right: 20px; bottom: 190px; pointer-events: auto; background: rgba(120, 170, 60, 0.6); }
+body.touch #btn-toot { display: none; }
+#win .egg-news { font-weight: 800; color: #ffd9e2; }
 @keyframes pulse { 50% { transform: scale(1.1); } }
 body.touch .desktop-only { display: none; }
 body.touch #crosshair { display: none; }

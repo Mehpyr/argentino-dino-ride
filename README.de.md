@@ -31,6 +31,7 @@ Danach startet es im Vollbild über sein eigenes Symbol und funktioniert auch of
 | A / D (am Steuerrad) | lenken |
 | W / S (am Steuerrad) | schneller / langsamer (Stopp · Langsam · Gehen · Schnell) |
 | R | Dino-Ruf (Dino-Mama und Baby antworten, die Raptoren zwitschern, Paula trötet zurück) |
+| F (Touch: 💨) | Rexi, dein Baby-T-Rex, pupst – sobald er geschlüpft ist (alle Dinos in der Nähe quieken und rennen kurz davon) |
 | C | zwischen Terrassen-Ansicht und Außenansicht wechseln (das Mausrad zoomt) |
 | M / Esc | Ton an/aus / Pause |
 
@@ -54,7 +55,19 @@ Danach startet es im Vollbild über sein eigenes Symbol und funktioniert auch of
   um es mitzunehmen (samt Stativ) – danach kannst du mit **T** (oder 🔭) überall hindurchschauen, zu Fuß oder auf
   der Terrasse deines Dinos. Während du durch ein Fernrohr schaust, bringt dich die leuchtende 🎡-Taste (oder **E**)
   zurück.
-- 10 Sterne mit Lichtsäulen und eine Minikarte; wenn du alle eingesammelt hast, gibt es ein Feuerwerk.
+- 10 Sterne mit Lichtsäulen und eine Minikarte; wenn du alle eingesammelt hast, gibt es ein Feuerwerk – und die
+  Belohnung:
+- **Rexi, der Baby-T-Rex**: Auf der Kiste am vorderen Fenster der Hütte liegt ein Ei in einem Strohnest. Mit jedem
+  Stern, den du findest, wackelt es und bekommt kleine Risse. Wenn du alle Sterne hast, leuchtet es – geh nachschauen:
+  Es schlüpft! Rexi (rosa, große Augen, ein Blätterschopf auf dem Kopf) hüpft zu dir herunter und folgt dir von da an
+  überallhin: auf der Terrasse, die Strickleiter hinunter und hinauf, durchs Tal und durchs Wasser, die Treppen und
+  die Wendeltreppe der Baumhaus-Insel hinauf, und auf dem großen Raptor reitet er hinter dir mit. Wenn du stehen
+  bleibst, trippelt er so herum, dass du ihn sehen kannst; wenn du schlafen gehst, rollt er sich neben deinem Bett
+  zusammen; wenn du mit der Band jammst, tanzt er. Mit **F** (Touch: 💨) pupst Rexi: ein kleines grünes Wölkchen,
+  ein Kichern – und jeder Dino in der Nähe brüllt oder quiekt kurz, schüttelt den Kopf und rennt einen Moment lang
+  davon (die Raptoren flitzen weg und kommen wieder, Paula und Anton hören auf zu spielen und hüpfen weg, Dino-Mama
+  und Baby watscheln davon; dein eigener Dino brummt nur, damit er nie mit dir davonläuft). Rexi bleibt auf dem Gerät
+  gespeichert – auch nach „Nochmal spielen“ und beim nächsten Spielstart.
 - Eine wilde Dino-Mama und ihr Baby wandern über ihre Wiese.
 - Auf dem Dino: Terrasse mit Geländer, Steuerrad mit Tempohebel und Zügeln bis zum Zaumzeug, Bambushütte
   (Tür, Fenster, Bett mit Flickendecke und Teddy, Nachttisch, Schatztruhe), Fernrohr, Bänke und Kisten.
@@ -107,6 +120,7 @@ Danach startet es im Vollbild über sein eigenes Symbol und funktioniert auch of
 | `js/raptor-model.js` / `js/raptors.js` | Low-Poly-Raptor (Federn, große Augen, Bein-IK) / das Raptor-Rudel: Umherstreifen, Begrüßen, Vertrauen, Reiten |
 | `js/band-model.js` / `js/band.js` | Paula Parasaurolophus, Anton Ankylosaurus und ihre Instrumente / die Hügel-Band: Musik nach der Audio-Uhr, Animationen, das Jam-Rhythmusspiel |
 | `js/player.js` | das Kind: auf der Terrasse (Laufen, Kollisionen, Steuerrad/Fernrohr/Bett), Klettern, zu Fuß im Tal, Reiten |
+| `js/pet-model.js` / `js/pet.js` | Rexi, der Baby-T-Rex, und sein Ei / Schlüpfen, dem Weg des Kindes überallhin folgen, Pupsen, Speichern |
 | `js/hud.js` / `js/main.js` | Texte (EN/DE), Anzeigen, Minikarte, Touch-Steuerung / Spielschleife, Eingabe, wilde Dinos |
 | `js/audio.js` | alle Geräusche, mit WebAudio erzeugt |
 | `manifest.webmanifest`, `sw.js`, `icons/` | Daten für die App-Installation, Offline-Speicher, App-Symbol (`icons/icon.svg` ist die Vorlage) |
@@ -128,9 +142,13 @@ Danach startet es im Vollbild über sein eigenes Symbol und funktioniert auch of
   `js/band-model.js` – Trommelstein und Baum stehen genau dort, wo seine Keule auftrifft.
 - Tageslänge: `HOUR_SECONDS` (echte Sekunden pro Spielstunde) in `G.DAYNIGHT` in `js/daynight.js`;
   dort findest du auch die Startzeit, die Schlaf- und Aufwachzeiten und die Himmelsfarben.
+- Rexi: wo das Ei liegt (`NEST`), wie weit Rexi hinter dir läuft (`FOLLOW`), seine Geschwindigkeiten und der Ablauf
+  beim Schlüpfen (`HATCH`) in `js/pet.js`; Aussehen und Farben in `js/pet-model.js`; wie weit man einen Pups riecht
+  (`SMELL`) in `onToot` in `js/main.js`.
 - Texte: Alle Spieltexte (Englisch und Deutsch) stehen in `TEXT` in `js/hud.js`.
 - URL-Optionen: `?lang=de` oder `?lang=en`, `?view=orbit`, `?q=low` (ohne Schatten, für langsame Geräte),
-  `?time=21` (zu einer bestimmten Uhrzeit starten, z. B. um die Nacht zu testen).
+  `?time=21` (zu einer bestimmten Uhrzeit starten, z. B. um die Nacht zu testen), `?rexi=egg` (Rexi vergessen: ein
+  neues Ei wartet in der Hütte), `?rexi=ready` (das Ei schlüpft gleich), `?rexi=hatched` (Rexi ist schon da).
 
 ## Veröffentlichen
 

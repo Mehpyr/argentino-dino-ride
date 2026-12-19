@@ -87,8 +87,9 @@
       this.ridden = false; this.sleeping = false; this.idleT = 0; this.zzzT = Math.random();
       this.swim = 0; this.depth = -Infinity; this.atEdge = false;
       this.mode = 'pack'; this.actT = 1 + Math.random() * 2; this.petCD = 0; this.roarT = -1;
+      this.smellT = 0; this.fleeT = 0; this.fleeX = 0; this.fleeZ = 0; this.fleeTX = 0; this.fleeTZ = 0;
       this.greetA = 0; this.play = null; this.playT = Math.random() * 3;
-      this.a = { phase: Math.random(), walk: 0, nodT: 0, tiltT: 0, tiltDir: 1, mouthT: 0, wagT: 0, spinT: 0, blinkT: 1 + Math.random() * 3, sleep: 0, lookYaw: 0, lookPitch: 0, turn: 0, stepU: [0, 0] };
+      this.a = { phase: Math.random(), walk: 0, nodT: 0, tiltT: 0, tiltDir: 1, mouthT: 0, wagT: 0, spinT: 0, shakeT: 0, blinkT: 1 + Math.random() * 3, sleep: 0, lookYaw: 0, lookPitch: 0, turn: 0, stepU: [0, 0] };
       this.lids.visible = false;
     }
     place(x, z, h) {
@@ -99,6 +100,7 @@
     tilt() { this.a.tiltT = 1.3; this.a.tiltDir = Math.random() < 0.5 ? 1 : -1; }
     wag() { this.a.wagT = 1.6; }
     spin() { this.a.spinT = 0.8; }
+    shake() { this.a.shakeT = 0.7; } // "eww!" – shaking the head
     chirp(events, pitch) {
       this.a.mouthT = 0.35;
       events.push({ type: 'chirp', r: this, pitch: (pitch || 1) * this.voice });
@@ -251,10 +253,12 @@
       if (a.tiltT > 0) a.tiltT -= dt;
       const tilt = a.tiltT > 0 ? Math.min(1, (1.3 - a.tiltT) / 0.25, a.tiltT / 0.25) * 0.5 * a.tiltDir : 0;
       const idle = 1 - a.walk;
+      if (a.shakeT > 0) a.shakeT -= dt;
+      const shake = a.shakeT > 0 ? Math.sin(t * 34) * 0.5 * Math.min(1, a.shakeT * 4) : 0;
       this.neck.rotation.x = -0.12 * run + 1.05 * a.sleep - a.lookPitch * 0.35 + nod * 0.45;
       this.head.rotation.set(
         -a.lookPitch * 0.65 + nod * 0.55 + 0.35 * a.sleep + Math.sin(t * 1.7 + this.x) * 0.04 * idle,
-        a.lookYaw + Math.sin(t * 0.8 + this.z) * 0.25 * idle * (this.look ? 0.25 : 1) * (1 - a.sleep),
+        a.lookYaw + Math.sin(t * 0.8 + this.z) * 0.25 * idle * (this.look ? 0.25 : 1) * (1 - a.sleep) + shake,
         tilt);
       if (a.mouthT > 0) a.mouthT -= dt;
       this.jaw.rotation.x = a.mouthT > 0 ? Math.sin((a.mouthT / 0.35) * Math.PI) * 0.5 : run * 0.15;
@@ -421,6 +425,32 @@
       if (!this.seen && !this.met && c.kidOnDino && dino && Math.hypot(B.x - dino.x, B.z - dino.z) < 40) {
         this.seen = true;
         ev.push({ type: 'seen' });
+      }
+
+      // ---- Rexi tooted: a startled squawk and a hop, a head shake, and off they run for a moment ----
+      for (const r of this.raptors) {
+        if (r.smellT > 0) {
+          r.smellT -= dt;
+          if (r.smellT <= 0) {
+            r.sleeping = false;
+            r.chirp(ev, r.big ? 0.78 : 0.86);
+            r.hop(r.big ? 0.4 : 0.5);
+            r.shake();
+            if (!r.ridden) { // the one you ride only jumps (it does not run off with you)
+              const ang = Math.atan2(r.x - r.fleeX, r.z - r.fleeZ) + (Math.random() - 0.5) * 0.9, dist = 8 + Math.random() * 4;
+              r.fleeTX = r.x + Math.sin(ang) * dist;
+              r.fleeTZ = r.z + Math.cos(ang) * dist;
+              r.fleeT = 1.8 + Math.random() * 0.8;
+            }
+          }
+        }
+        if (r.fleeT > 0) {
+          r.fleeT -= dt;
+          r.goTo(r.fleeTX, r.fleeTZ, r.runSpeed, 0.6);
+          r.look = null;
+          r.sleeping = false;
+          if (r.fleeT <= 0) { r.shake(); r.actT = 0.6; } // stop, "eww" – and back to what it was doing
+        }
       }
 
       // ---- little gestures while greeting or cheering, roar answers, sleeping ----
@@ -592,6 +622,19 @@
     // the big dino's call: every raptor in earshot answers with a chirp and a hop
     hearRoar(x, z) {
       for (const r of this.raptors) if (Math.hypot(r.x - x, r.z - z) < 150) r.roarT = 0.7 + Math.random() * 1.1;
+    }
+    // Rexi tooted at (x, z): every raptor close enough smells it a moment later (returns how many)
+    smell(x, z, range) {
+      let n = 0;
+      for (const r of this.raptors) {
+        const d = Math.hypot(r.x - x, r.z - z);
+        if (d > (range || 30) || r.smellT > 0 || r.fleeT > 0) continue;
+        r.smellT = 0.25 + d * 0.02 + Math.random() * 0.25;
+        r.fleeX = x;
+        r.fleeZ = z;
+        n++;
+      }
+      return n;
     }
     // for the kid's collisions on foot
     circles(out) {

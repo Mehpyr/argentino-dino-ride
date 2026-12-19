@@ -35,7 +35,7 @@
       this.speed = 0; this.yawRate = 0; this.groundY = 0; this.pitch = 0;
       this.phase = 0; this.walk = 0; this.stride = 1.4; this.steerVis = 0;
       this.ctl = { steer: 0, targetSpeed: 0, gear: 0 };
-      this.roarT = 99; this.roarDur = 1; this.blinkT = 1 + Math.random() * 3;
+      this.roarT = 99; this.roarDur = 1; this.blinkT = 1 + Math.random() * 3; this.shakeT = 0;
       this.sleeping = false; this.sleepAmt = 0; this.zzzT = 0;
       this.inWater = false; this.atEdge = false; this.snap = true;
       this.onStep = null;
@@ -92,6 +92,8 @@
       this.roarT = 0;
       this.roarDur = 2.1 / Math.sqrt(pitch || 1);
     }
+    get roaring() { return this.roarT < this.roarDur; }
+    shakeHead() { this.shakeT = 1.1; } // "eww, what a smell!"
     toWorld(lx, lz, out) {
       out[0] = this.x + (lx * this.ch + lz * this.sh) * this.s;
       out[1] = this.z + (-lx * this.sh + lz * this.ch) * this.s;
@@ -218,13 +220,16 @@
       const look = this.noise(t * 0.09, 3.7) * 0.8 * idle * awake;
       const lookP = this.noise(5.1, t * 0.07) * 0.09 * idle * awake;
       const yawTotal = -this.steerVis * 0.6 + look;
-      for (let i = 0; i < this.neck.length; i++) {
+      let shake = 0;
+      if (this.shakeT > 0) { this.shakeT -= dt; shake = Math.sin(this.shakeT * 24) * Math.min(1, this.shakeT * 2.5); }
+      const nN = this.neck.length;
+      for (let i = 0; i < nN; i++) {
         const j = this.neck[i];
-        j.rotation.y = yawTotal * D.NECK_W[i];
+        j.rotation.y = yawTotal * D.NECK_W[i] + (i >= nN - 2 ? shake * 0.07 : 0);
         j.rotation.x = G.lerp(j.userData.base, i === 0 ? 0.1 : 0.085, sl) + Math.sin(ph * 2 - i * 0.35) * 0.006 * walk - roar * 0.04 + lookP;
       }
       this.head.rotation.x = this.head.userData.base - roar * 0.5 + Math.sin(ph * 2) * 0.02 * walk + sl * 0.35;
-      this.head.rotation.y = yawTotal * 0.1;
+      this.head.rotation.y = yawTotal * 0.1 + shake * 0.32;
       this.jaw.rotation.x = roar * 0.55;
       for (let i = 0; i < this.tail.length; i++) {
         const j = this.tail[i];

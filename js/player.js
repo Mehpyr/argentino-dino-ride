@@ -66,6 +66,27 @@
     else if (m === pen[2]) p.z = b[1] - r;
     else p.z = b[3] + r;
   }
+  // the terrace (deck space): hut walls, props, the railing all round – for the kid and for Rexi
+  function deckCollide(p, r) {
+    for (let it = 0; it < 2; it++) {
+      for (const s of SEGS) pushSeg(p, s[0], s[1], s[2], s[3], r + 0.12);
+      for (const b of BOXES) pushBox(p, b, r);
+      for (const c of CIRCLES) pushCircle(p, c[0], c[1], c[2] + r);
+      p.x = G.clamp(p.x, D.DECK.xMin + 0.22 + r, D.DECK.xMax - 0.22 - r);
+      p.z = G.clamp(p.z, D.DECK.zMin + 0.22 + r, D.DECK.zMax - 0.22 - r);
+    }
+  }
+  // does the straight way from a to b go through a wall of the hut? (the door is open)
+  function deckWall(ax, az, bx, bz) {
+    for (const s of SEGS) {
+      const d1 = (s[2] - s[0]) * (az - s[1]) - (s[3] - s[1]) * (ax - s[0]), d2 = (s[2] - s[0]) * (bz - s[1]) - (s[3] - s[1]) * (bx - s[0]);
+      const d3 = (bx - ax) * (s[1] - az) - (bz - az) * (s[0] - ax), d4 = (bx - ax) * (s[3] - az) - (bz - az) * (s[2] - ax);
+      if (d1 * d2 < 0 && d3 * d4 < 0) return true;
+    }
+    return false;
+  }
+  G.deckCollide = deckCollide;
+  G.deckWall = deckWall;
 
   function buildAvatar() {
     const g = new THREE.Group();
@@ -628,16 +649,7 @@
       }
     }
 
-    collide() {
-      const p = this.pos;
-      for (let it = 0; it < 2; it++) {
-        for (const s of SEGS) pushSeg(p, s[0], s[1], s[2], s[3], R + 0.12);
-        for (const b of BOXES) pushBox(p, b, R);
-        for (const c of CIRCLES) pushCircle(p, c[0], c[1], c[2] + R);
-        p.x = G.clamp(p.x, D.DECK.xMin + 0.22 + R, D.DECK.xMax - 0.22 - R);
-        p.z = G.clamp(p.z, D.DECK.zMin + 0.22 + R, D.DECK.zMax - 0.22 - R);
-      }
-    }
+    collide() { deckCollide(this.pos, R); }
     // on foot: tree trunks, boulders, the island, dino legs (you can walk under a dino's belly) and the valley's edge
     collideWorld() {
       const p = this.pos, obs = this.world.obstacles, legs = this.legs;

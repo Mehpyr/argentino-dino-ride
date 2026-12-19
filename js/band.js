@@ -257,6 +257,7 @@
       };
       this.para = place(BM.buildPara(), LAYOUT.para, PARA_S);
       this.anky = place(BM.buildAnky(), LAYOUT.anky, ANKY_S);
+      this.home = [this.para.root.position.clone(), this.anky.root.position.clone()]; // they hop away (Rexi's toots) and back
       this.pose = new Float32Array(6);
       this.placeInstruments();
       // the musicians and their instruments are in the way (for the kid, the raptors and the dinos)
@@ -313,6 +314,8 @@
       this.blinkT = [1.5, 2.6];
       this.look = [0, 0];
       this.clearActions();
+      if (this.flee) this.placeAt(0);
+      this.flee = null;
     }
     clearActions() { for (const k in this.actions) this.actions[k].length = 0; }
 
@@ -390,6 +393,7 @@
       }
       this.runSeq(now, dv);
       this.beat = this.seq && now >= this.seq.t0 ? ((now - this.seq.t0) / SPB) % 1 : 0;
+      if (this.flee) this.updateFlee(dt, c);
 
       // first hellos
       if (!this.heard && !this.sleeping && this.seq && this.seq.kind === 'groove' && dl < 70) { this.heard = true; this.events.push({ type: 'heard' }); }
@@ -453,7 +457,7 @@
 
     // ---------- the jam ----------
     pick(x, z) {
-      if (this.jam || Math.hypot(x - SPOT.x, z - SPOT.z) > SPOT.r) return null;
+      if (this.jam || this.flee || Math.hypot(x - SPOT.x, z - SPOT.z) > SPOT.r) return null;
       this.pickRes.kind = this.sleeping ? 'bandSleeps' : 'jam';
       return this.pickRes;
     }
@@ -550,6 +554,53 @@
         this.sfx.toot(N.C4, 0.32, v, w);
         this.sfx.toot(N.F4, 0.75, v, w + 0.42);
       }
+    }
+
+    // Rexi tooted at (x, z): the music stops, Paula honks "tröt-tröööt!", Anton grunts, both hop away – and come back
+    smell(x, z, range) {
+      const d = Math.hypot(x - C.x, z - C.z);
+      if (this.jam || this.flee || d > (range || 32)) return false;
+      const away = this.home.map((h) => { const dx = h.x - x, dz = h.z - z, l = Math.hypot(dx, dz) || 1; return { x: dx / l, z: dz / l }; });
+      this.flee = { t: -(0.35 + d * 0.02), away };
+      return true;
+    }
+    updateFlee(dt, c) {
+      const F = this.flee, t0 = F.t;
+      F.t += dt;
+      if (t0 < 0 && F.t >= 0) {
+        this.seq = null;
+        this.clearActions();
+        this.breakT = 5;
+        this.cheerT = 0;
+        this.sleepAmt = Math.min(this.sleepAmt, 0.15); // wide awake for a moment, even at night
+        const now = this.clock;
+        this.addAction('para', { t: now + 0.02, kind: 'toot', dur: 0.12, f: N.A4, fired: false });
+        this.addAction('para', { t: now + 0.2, kind: 'toot', dur: 0.3, f: N.C5, fired: false });
+        const sfx = this.sfx;
+        if (sfx && sfx.ready) {
+          const dl = Math.hypot(c.listener.x - C.x, c.listener.z - C.z), v = 0.3 + 0.6 * G.clamp(1 - dl / 90, 0, 1), w = sfx.ctx.currentTime + 0.03;
+          sfx.toot(N.A4, 0.12, v, w);
+          sfx.toot(N.C5, 0.3, v, w + 0.18);
+          sfx.roar(2.7, v * 0.55); // Anton: "hmpf!"
+        }
+      }
+      if (F.t >= 3.6) { this.flee = null; this.placeAt(0); return; }
+      this.placeAt(F.t);
+    }
+    // away (0–0.9 s, three hops), wait and shake the head, back home (2.2–3.6 s)
+    placeAt(t) {
+      const out = t <= 0 ? 0 : t < 0.9 ? G.smoothstep(0, 0.9, t) : t < 2.2 ? 1 : 1 - G.smoothstep(2.2, 3.6, t);
+      const hop = t <= 0 ? 0 : t < 0.9 ? Math.abs(Math.sin((t / 0.9) * Math.PI * 3)) * 0.32 : t > 2.2 && t < 3.6 ? Math.abs(Math.sin(((t - 2.2) / 1.4) * Math.PI * 3)) * 0.22 : 0;
+      const turn = t <= 0 ? 0 : t < 0.9 ? G.smoothstep(0, 0.25, t) : 1 - G.smoothstep(0.9, 1.5, t);
+      const shake = t > 1.0 && t < 1.9 ? Math.sin(t * 34) * 0.4 : 0;
+      [this.para, this.anky].forEach((o, i) => {
+        const h = this.home[i], a = this.flee ? this.flee.away[i] : { x: 0, z: 0 }, dist = i ? 2.0 : 2.6;
+        const x = h.x + a.x * dist * out, z = h.z + a.z * dist * out;
+        o.root.position.set(x, this.world.heightAt(x, z) + hop, z);
+        o.root.rotation.y = o.heading + G.angleDiff(o.heading, Math.atan2(a.x, a.z)) * turn;
+      });
+      this.para.neck.rotation.z = shake * 0.6;
+      this.anky.head.rotation.z = shake;
     }
 
     // ---------- looks ----------
