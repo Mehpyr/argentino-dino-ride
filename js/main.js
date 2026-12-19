@@ -379,7 +379,7 @@
   // the telescope from the top of the treetop island: back on its tripod
   function resetTelescope() {
     const ts = world.isle && world.isle.telescope;
-    if (ts) { ts.taken = false; ts.scope.visible = true; }
+    if (ts) { ts.taken = false; ts.scope.visible = true; ts.tripod.visible = true; }
     isleShown = false;
     spyReq = false;
     $('btn-spy').classList.add('hidden');
@@ -399,6 +399,7 @@
     if (!ts || ts.taken) return;
     ts.taken = true;
     ts.scope.visible = false;
+    ts.tripod.visible = false; // the kid takes it with its stand (folded up)
     player.spyglass = true;
     player.spying = true; // have a first look right away: out over the valley
     player.yaw = 0;
@@ -490,9 +491,10 @@
     camTarget.lerp(focusPos, 1 - Math.exp(-(foot !== wasOffDino ? 3 : 14) * dt));
     if (camTarget.distanceTo(focusPos) < 0.5) wasOffDino = foot;
     target.copy(camTarget);
-    // the camera stays behind the dino; when riding a raptor it swings round behind the raptor
+    // the camera stays behind the dino; when riding a raptor (or going round the spiral staircase) it swings round behind you
     if (!foot) orbitBase = dino.heading;
     else if (player.mode === 'ride' && player.mount) orbitBase = G.dampAngle(orbitBase, player.mount.heading, 2.5, dt);
+    else if (player.spiralHeading !== null) orbitBase = G.dampAngle(orbitBase, player.spiralHeading, 2.2, dt);
     const az = orbitBase + Math.PI + orbitYaw, cp = Math.cos(orbitPitch), sp = Math.sin(orbitPitch);
     const vx = Math.sin(az) * cp, vz = Math.cos(az) * cp, want = auto ? 44 : foot ? footDist : orbitDist;
     // move the camera in front of tall trees that would hide the dino
@@ -575,17 +577,18 @@
 
     // the raptor pack (the one you ride follows your stick / keys)
     const riding = playing && !!rider && player.ride.on && !player.ride.off;
+    const kidUp = player.mode === 'ground' && player.pos.y > world.heightAt(player.pos.x, player.pos.z) + 2; // up on the treetop island
     rideCtl.throttle = I.my;
     rideCtl.turn = I.mx;
     rideCtl.sprint = I.run;
     rideCtl.jump = I.jump;
-    raptorCtx.kid = player.mode === 'ground' ? player.pos : null;
+    raptorCtx.kid = player.mode === 'ground' && !kidUp ? player.pos : null;
     raptorCtx.kidOnDino = !player.offDino || player.mode === 'climb';
     raptorCtx.night = dayNight.night;
     raptorCtx.rideCtl = riding ? rideCtl : null;
     raptorCtx.zzz = dayNight.zzz;
     raptors.update(dt, time, raptorCtx);
-    player.raptorPick = playing && player.mode === 'ground' ? raptors.pick(player.pos.x, player.pos.z, player.yaw) : null;
+    player.raptorPick = playing && player.mode === 'ground' && !kidUp ? raptors.pick(player.pos.x, player.pos.z, player.yaw) : null;
     raptors.circles(player.extraCircles);
 
     // the hill band (and the jam with it)
@@ -606,6 +609,8 @@
       orbitCam.position.fromArray(debugCam.p);
       orbitCam.lookAt(debugCam.t[0], debugCam.t[1], debugCam.t[2]);
     }
+    const camFov = debugCam && debugCam.fov ? debugCam.fov : 55;
+    if (orbitCam.fov !== camFov) { orbitCam.fov = camFov; orbitCam.updateProjectionMatrix(); }
     // on foot at the treetop island you walk on its paths, stairs and decks (the grid is built the first time)
     player.islandWalk = player.mode === 'ground' && world.nearIsland(player.pos.x, player.pos.z, 14) ? world.islandWalk() : null;
     player.update(dt, I, fpView ? 'fp' : 'orbit', fpView ? 0 : camYaw());
@@ -833,7 +838,7 @@
     teleport: (x, z, h) => dino.place(x, z, h === undefined ? dino.heading : h),
     key: (code, down) => { if (down) { if (!keys[code]) { pressed[code] = (pressed[code] || 0) + 1; jamKey(code); } keys[code] = true; } else keys[code] = false; },
     look: (dx, dy) => { mouseDX += dx; mouseDY += dy; },
-    cam: (p, t) => { debugCam = p ? { p, t } : null; },
+    cam: (p, t, fov) => { debugCam = p ? { p, t, fov } : null; },
     walkDebug: (x, z, up) => world.debugWalk(x, z, up),
     info: () => ({ state, view, gear, collected, total, mode: player.mode, spy: player.spying, spyglass: player.spyglass, nearest: player.nearest, x: dino.x, z: dino.z, heading: dino.heading, speed: dino.speed, p: player.pos.toArray(), pw: player.worldPos(new THREE.Vector3()).toArray(), time: dayNight.timeText(), night: +dayNight.night.toFixed(2), jam: band.jam ? { st: +(band.clock - band.jam.t0).toFixed(2), hits: band.jam.hits, total: band.jam.notes.length } : null, errors: window.__errors }),
   };

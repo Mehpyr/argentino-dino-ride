@@ -43,13 +43,17 @@ Danach startet es im Vollbild über sein eigenes Symbol und funktioniert auch of
   und stürzt in sechs kleinen Wasserfällen hinunter – von Becken zu Becken, in den Gartenteich und über den
   Rand – in einen flachen Fluss, der sich bis zum Teich hinunterschlängelt. Der Dino kann durch den Fluss bis
   zur Insel waten; zu Fuß kommst du bis direkt an die Wasserfälle.
-- **Auf die Baumhaus-Insel klettern** (zu Fuß): Eine Steintreppe führt von der Wiese hinauf in den Garten, die
-  Steintreppen der Insel führen weiter zu den Terrassen, und eine hölzerne Wendeltreppe auf der Westseite führt
-  zu beiden Baumhaus-Plattformen (oben mit Hängebrücken). Alle Wege bis hinauf zum Baumhaus sind begehbar;
-  Geländer und die Wasserfälle passen auf dich auf.
+- **Auf die Baumhaus-Insel klettern** (zu Fuß): Eine Steintreppe führt von der Wiese hinauf in den Garten,
+  Sandwege und die Steintreppen der Insel (geglättet, du gleitest einfach hinauf und hinunter) führen weiter zu den
+  Terrassen, und eine hölzerne Wendeltreppe auf der Westseite führt zu beiden Baumhaus-Plattformen (oben mit
+  breiten Hängebrücken). Alle Wege bis hinauf zum Baumhaus sind begehbar, es gibt keine Stelle, in die du
+  hinunterspringen kannst, ohne wieder herauszukommen, und Geländer und die Wasserfälle passen auf dich auf.
+  Auf der Wendeltreppe drückst du einfach weiter nach vorne: Du läufst rundherum – hinauf, oder hinunter, wenn du
+  abwärts losgegangen bist – und die Kamera folgt dir. Auf einem Absatz drückst du zur Brücke hin, um hinüberzugehen.
 - **Das Fernrohr ganz oben**: Auf der oberen Plattform steht es auf einem kleinen Aussichtspodest. Drücke **E**,
-  um es mitzunehmen – danach kannst du mit **T** (oder 🔭) überall hindurchschauen, zu Fuß oder auf der Terrasse
-  deines Dinos.
+  um es mitzunehmen (samt Stativ) – danach kannst du mit **T** (oder 🔭) überall hindurchschauen, zu Fuß oder auf
+  der Terrasse deines Dinos. Während du durch ein Fernrohr schaust, bringt dich die leuchtende 🎡-Taste (oder **E**)
+  zurück.
 - 10 Sterne mit Lichtsäulen und eine Minikarte; wenn du alle eingesammelt hast, gibt es ein Feuerwerk.
 - Eine wilde Dino-Mama und ihr Baby wandern über ihre Wiese.
 - Auf dem Dino: Terrasse mit Geländer, Steuerrad mit Tempohebel und Zügeln bis zum Zaumzeug, Bambushütte
@@ -114,8 +118,8 @@ Danach startet es im Vollbild über sein eigenes Symbol und funktioniert auch of
 - Insel und Fluss: `ISLAND` (Position, Drehung, Größe, `squash` = wie viel niedriger der Fels ist) und `RIVER`
   (Punkte von den Wasserfällen bis zum Teich) in `G.WORLD`; der Wasserstand des Flusses wird aus dem Gelände
   berechnet, sodass er immer bergab fließt. Treppen, Wendeltreppe, Brücken, die sechs Wasserfälle und das
-  Fernrohr: `L` in `js/island-parts.js`; Stufenhöhe, Steigungen und Kopffreiheit beim Laufen: die Konstanten in
-  `js/island-walk.js`.
+  Fernrohr und die geglätteten Wege (`ways`, `plazas`): `L` in `js/island-parts.js`; Stufenhöhe, Steigungen und
+  Kopffreiheit beim Laufen: die Konstanten in `js/island-walk.js`.
 - Dino-Tempo: `GEARS` in `js/main.js`; Aufbau von Terrasse/Hütte/Steuerrad/Leiter: `G.DINO` in `js/dino-model.js`.
 - Raptoren: Startpunkt `RAPTOR_HOME` in `G.WORLD`; Größen, Farben und Geschwindigkeiten in `js/raptors.js`
   (`RaptorPack`, `walkSpeed` / `runSpeed`), wie oft du den Großen streicheln musst: `TRUST_NEEDED`.

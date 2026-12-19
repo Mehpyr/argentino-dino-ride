@@ -9,6 +9,7 @@
   const H = D.HUT, B = D.BED, NS = D.NIGHTSTAND, LD = D.LADDER;
   const TREE_R = 0.55; // trunk size for the kid on foot (the dino bumps into the whole crown)
   const SWIM = 1.0; // water deeper than this: the kid swims (the river is shallow enough to wade through)
+  const SLIDE = [0.3, -0.3, 0.6, -0.6, 0.9, -0.9, 1.2, -1.2, 1.45, -1.45]; // turning away from an obstacle (radians) to slide along it
   const KID_BOUND = W.BOUND_R + 12; // on foot you can walk a bit further than the dino, e.g. right up to the waterfall
 
   // collision shapes in deck space (x, z): walls as segments, props as boxes and circles
@@ -140,6 +141,13 @@
       this.spyglass = false; // the telescope from the top of the treetop island (taken along)
       this.spying = false; // looking through it (on foot or on the terrace)
       this.isleFloor = undefined;
+      this.visY = 0; // the height you are shown at (follows steps smoothly)
+      this.spiralLock = 0; // on the spiral staircase: 1 going up, -1 going down (kept while you hold the stick)
+      this.spiralIdle = 0;
+      this.spiralHeading = null; // where you walk on the spiral staircase (the camera follows)
+      this.spiralGuided = false;
+      this.spiralCarry = 0; // seconds you keep going straight after stepping off it
+      this.carryDir = 0;
       this.modeT = 0;
       this.nearest = null;
       this.bobPhase = 0;
@@ -278,7 +286,7 @@
       if (walk) { // on the treetop island (its stairs, paths, decks ...)
         let f = walk.floor(x, z, this.pos.y);
         if (f !== f && this.isleFloor !== undefined) f = this.isleFloor; // never fall through the island
-        if (f === f && f > g + 0.05) {
+        if (f === f && f > Math.max(g, lvl - SWIM) + 0.05) { // (the grid's ground in deep water is where you swim)
           this.isleFloor = f;
           if (walk.water(x, z, f)) { this.depth = 0.35; return f - 0.35; } // wading in the garden pool
           this.depth = 0;
@@ -288,6 +296,69 @@
       this.isleFloor = undefined;
       this.depth = lvl - g;
       return this.depth > SWIM ? lvl - SWIM : g;
+    }
+
+    // walking on the spiral staircase of the treetop island: wherever you push the stick (or W), you keep going round
+    // and round - up, or down if you pushed back when you started. Let go and push the other way to turn back.
+    // On a landing you can step off sideways onto the bridge; at the very top you walk out onto the deck by yourself.
+    // Returns the direction to walk in (length = how far the stick is pushed), or null when you are not on its steps.
+    spiralGuide(wx, wz, len, dt, view) {
+      const S = this.world.isle && this.world.isle.spiral, guided = this.spiralGuided;
+      this.spiralHeading = null;
+      this.spiralGuided = false;
+      if (!S || !this.onGround) return null;
+      const dx = this.pos.x - S.c[0], dz = this.pos.z - S.c[1], r = Math.hypot(dx, dz);
+      if (r < 0.05 || r > S.r + 0.25 || this.pos.y < S.bottomH - 0.05 || this.pos.y > S.hU + 0.3) { this.spiralLock = 0; return this.spiralCarryOn(guided, len, dt); }
+      // which step is this? (the stairs pass every angle once per turn)
+      const u = (G.wrapAngle(Math.atan2(dz, dx) - S.aL) * S.dir) / S.step;
+      let step = null;
+      for (let m = -6; m <= 6; m++) {
+        const i = Math.round(u) + m * S.perTurn;
+        if (i < S.iBottom || i > S.n) continue;
+        const d = Math.abs(S.hL + i * S.rise - this.pos.y);
+        if (!step || d < step.d) step = { i, d };
+      }
+      if ((!step || step.d > 0.3) && Math.abs(this.pos.y - S.hU) < 0.25) step = { i: S.n, d: 0 }; // anywhere on the top landing
+      if (!step || step.d > 0.3) return this.spiralCarryOn(guided, len, dt);
+      if (len < 0.15) { // let go of the stick: next time you may choose the direction again
+        this.spiralIdle += dt;
+        if (this.spiralIdle > 0.25) this.spiralLock = 0;
+        return null;
+      }
+      this.spiralIdle = 0;
+      const ux = dx / r, uz = dz / r, tx = -uz * S.dir, tz = ux * S.dir; // outwards / up the stairs
+      const along = wx * tx + wz * tz;
+      // on a landing, push towards its bridge to go across (otherwise you just keep going round)
+      const land = step.i === 0 ? S.aL : step.i === S.n ? S.aU : null;
+      let bridge = land !== null && wx * Math.cos(land) + wz * Math.sin(land) > 0.7 * len ? land : null;
+      if (bridge === null) {
+        if (!this.spiralLock) this.spiralLock = Math.abs(along) > 0.25 * len ? Math.sign(along) : step.i < S.n - 3 ? 1 : -1;
+        if (this.spiralLock > 0 && step.i >= S.n - 1) bridge = S.aU; // at the top: across to the upper deck
+      }
+      let gx, gz;
+      if (bridge !== null) { // line up with the bridge, then across
+        const bx = Math.cos(bridge), bz = Math.sin(bridge), a = dx * bx + dz * bz, p = -dx * bz + dz * bx;
+        gx = bx + bz * p * 1.4; gz = bz - bx * p * 1.4;
+        if (a < 0.4) { gx += bx * (0.4 - a); gz += bz * (0.4 - a); }
+      } else { // round and round, keeping to the middle of the steps
+        const k = G.clamp((1.0 - r) * 1.6, -0.7, 0.7);
+        gx = tx * this.spiralLock + ux * k; gz = tz * this.spiralLock + uz * k;
+      }
+      const gl = Math.hypot(gx, gz) || 1;
+      gx = (gx / gl) * len; gz = (gz / gl) * len;
+      if (view === 'fp') this.yaw = G.dampAngle(this.yaw, Math.atan2(-gx, -gz), 4, dt); // look where you are going
+      this.spiralHeading = this.carryDir = Math.atan2(gx, gz);
+      this.spiralGuided = true;
+      return [gx, gz];
+    }
+    // just stepped off the spiral staircase: keep going the same way for a moment (the camera swings round meanwhile)
+    spiralCarryOn(guided, len, dt) {
+      if (len < 0.15) { this.spiralCarry = 0; return null; }
+      if (guided) this.spiralCarry = 0.8;
+      if (!(this.spiralCarry > 0)) return null;
+      this.spiralCarry -= dt;
+      this.spiralHeading = this.carryDir;
+      return [Math.sin(this.carryDir) * len, Math.cos(this.carryDir) * len];
     }
 
     // ---------- riding the big raptor: hop on, sit in the saddle, hop off to its left side ----------
@@ -433,6 +504,9 @@
         let wx = fx * inp.my - fz * inp.mx, wz = fz * inp.my + fx * inp.mx;
         const len = Math.hypot(wx, wz);
         if (len > 1) { wx /= len; wz /= len; }
+        // on the spiral staircase the stick just means "keep going": round and round, up (or down if you turned back)
+        const guide = onFoot ? this.spiralGuide(wx, wz, Math.min(1, len), dt, view) : null;
+        if (guide) { wx = guide[0]; wz = guide[1]; }
         // wading slows you down, in deep water you swim
         const water = onFoot ? (this.depth > 0.5 ? 0.55 : this.depth > 0.15 ? 0.8 : 1) : 1;
         const sp = (inp.run ? RUN : WALK) * water;
@@ -534,7 +608,11 @@
         if (!(this.mode === 'ground' && this.depth > 0.15)) this.events.push('step'); // in water: splashes instead
       }
       this.shake = Math.max(0, this.shake - dt * 0.4);
+      // stepping up or down a stair or a bump: body and eyes follow smoothly instead of jumping
+      if (this.mode === 'ground' && this.onGround && Math.abs(this.pos.y - this.visY) < 0.8) this.visY = G.damp(this.visY, this.pos.y, 12, dt);
+      else this.visY = this.pos.y;
       this.rig.position.copy(this.pos);
+      if (this.mode === 'ground') this.rig.position.y = this.visY;
       const sh = this.shake;
       this.camera.position.set((Math.random() - 0.5) * sh, G.lerp(EYE, LIE_EYE, this.lie) + Math.sin(this.bobPhase * 2) * 0.04 * this.moveAmt + (Math.random() - 0.5) * sh, (Math.random() - 0.5) * sh);
       this.camera.rotation.set(this.pitch, this.yaw, 0);
@@ -566,15 +644,20 @@
       legs.length = 0;
       for (const d of this.dinos) d.legCircles(legs);
       this.atEdge = false;
+      const up = !!this.islandWalk && p.y > this.world.heightAt(p.x, p.z) + 2; // up on the island: nothing down there is in your way
       for (let it = 0; it < 2; it++) {
-        for (let k = 0; k < obs.length; k++) {
-          const o = obs[k];
-          if (o.kind === 'island' || o.kind === 'stairs') continue; // those only stop the dino; you walk on them
-          const r = (o.kind === 'tree' ? TREE_R : o.r) + R;
-          if (Math.abs(p.x - o.x) < r && Math.abs(p.z - o.z) < r) pushCircle(p, o.x, o.z, r);
+        if (!up) {
+          for (let k = 0; k < obs.length; k++) {
+            const o = obs[k];
+            if (o.kind === 'island' || o.kind === 'stairs') continue; // those only stop the dino; you walk on them
+            const r = (o.kind === 'tree' ? TREE_R : o.r) + R;
+            if (Math.abs(p.x - o.x) < r && Math.abs(p.z - o.z) < r) pushCircle(p, o.x, o.z, r);
+          }
+          for (const c of legs) pushCircle(p, c.x, c.z, c.r + R);
+          for (const c of this.extraCircles) pushCircle(p, c.x, c.z, c.r + R);
         }
-        for (const c of legs) pushCircle(p, c.x, c.z, c.r + R);
-        for (const c of this.extraCircles) pushCircle(p, c.x, c.z, c.r + R);
+        const ts = this.world.isle && this.world.isle.telescope; // the telescope on its tripod (until you take it)
+        if (ts && !ts.taken && Math.abs(p.y - ts.y) < 1.6) pushCircle(p, ts.x, ts.z, ts.r + R);
         const rr = Math.hypot(p.x, p.z), W = this.world;
         if (rr > KID_BOUND && !W.inBay(p.x, p.z)) {
           const ok = (x, z) => Math.hypot(x, z) <= KID_BOUND || W.inBay(x, z);
@@ -596,9 +679,14 @@
         const px = this.prevX, pz = this.prevZ, y = this.isleFloor === undefined ? this.pos.y : Math.min(this.pos.y, this.isleFloor + 0.3);
         const free = (x, z) => { const h = walk.move(px, pz, y, x, z); return h === h; };
         if ((p.x !== px || p.z !== pz) && free(px, pz) && !free(p.x, p.z)) {
-          if (free(p.x, pz)) p.z = pz; // slide along the wall
-          else if (free(px, p.z)) p.x = px;
-          else { p.x = px; p.z = pz; }
+          // slide along whatever is in the way: the free direction closest to where you wanted to go
+          const dx = p.x - px, dz = p.z - pz;
+          let moved = false;
+          for (const a of SLIDE) {
+            const c = Math.cos(a), s = Math.sin(a), nx = px + (dx * c - dz * s) * c, nz = pz + (dx * s + dz * c) * c;
+            if (free(nx, nz)) { p.x = nx; p.z = nz; moved = true; break; }
+          }
+          if (!moved) { p.x = px; p.z = pz; }
         }
       }
     }

@@ -281,7 +281,8 @@
       }
       $('crosshair').classList.toggle('hidden', s.view !== 'fp' || looking || s.mode === 'sleep');
       $('scope-vignette').classList.toggle('hidden', !looking || s.view !== 'fp');
-      $('t-use').classList.toggle('glow', ((s.mode === 'walk' || s.mode === 'ground') && !!s.nearest) || (s.mode === 'sleep' && !!s.canGetUp));
+      $('t-use').classList.toggle('glow', ((s.mode === 'walk' || s.mode === 'ground') && !!s.nearest) || (s.mode === 'sleep' && !!s.canGetUp) || looking); // looking: it is the way out
+      $('btn-spy').classList.toggle('active', s.mode === 'spy');
     }
 
     // heading-up minimap around the focus (the dino, or the kid on foot); the arrow always points up

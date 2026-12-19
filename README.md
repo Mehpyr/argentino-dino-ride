@@ -43,11 +43,15 @@ It then starts full-screen from its own icon and also works offline.
   tumbles down in six small waterfalls – from basin to basin, into the garden pool and over the rim – into a
   shallow river that winds down to the pond. The dino can wade through the river up to the island; on foot you
   can walk right up to the falls.
-- **Climbing Treetop Island** (on foot): stone stairs lead from the meadow up to the garden, the island's own
-  stone stairs up to the terraces, and a wooden spiral staircase on the west side up to both tree house decks
-  (rope bridges at the top). Every path up to the treehouse can be walked; railings and the falls keep you safe.
+- **Climbing Treetop Island** (on foot): stone stairs lead from the meadow up to the garden, sandy trails and the
+  island's own stone stairs (smoothed, so you glide up and down them) up to the terraces, and a wooden spiral
+  staircase on the west side up to both tree house decks (wide rope bridges at the top). Every path up to the
+  treehouse can be walked, there is no spot you can drop into but not get out of again, and railings and the falls
+  keep you safe. On the spiral staircase you just keep pushing forward: you go round and round – up, or down if you
+  started going down – and the camera follows you. On a landing, push towards its bridge to go across.
 - **The telescope at the very top**: on the upper deck it stands on a little lookout step. Press **E** to take it
-  – from then on **T** (or 🔭) lets you look through it wherever you walk, on foot or on your dino's terrace.
+  (tripod and all) – from then on **T** (or 🔭) lets you look through it wherever you walk, on foot or on your
+  dino's terrace. While you look through a telescope, the glowing 🎡 button (or **E**) takes you back.
 - 10 stars with light beacons and a minimap; collecting all of them starts a firework.
 - A wild mama dino and her baby wander around their meadow.
 - On the dino: terrace with railing, steering wheel with speed lever and reins to the
@@ -108,8 +112,9 @@ It then starts full-screen from its own icon and also works offline.
 - Star positions: `G.WORLD.STARS` in `js/world.js` (`TOUR` keeps a tree-free route through them).
 - Island and river: `ISLAND` (position, rotation, size, `squash` = how much lower the rock is) and `RIVER`
   (points from the falls to the pond) in `G.WORLD`; the river's water level is calculated from the terrain so it
-  always flows downhill. Stairs, spiral staircase, bridges, the six falls and the telescope: `L` in
-  `js/island-parts.js`; step height, slopes and headroom for walking: the constants in `js/island-walk.js`.
+  always flows downhill. Stairs, spiral staircase, bridges, the six falls, the telescope and the smoothed trails
+  (`ways`, `plazas`): `L` in `js/island-parts.js`; step height, slopes and headroom for walking: the constants in
+  `js/island-walk.js`.
 - Dino speeds: `GEARS` in `js/main.js`; terrace/hut/wheel/ladder layout: `G.DINO` in `js/dino-model.js`.
 - Raptors: start point `RAPTOR_HOME` in `G.WORLD`; sizes, colours and speeds in `js/raptors.js` (`RaptorPack`,
   `walkSpeed` / `runSpeed`), how often you have to pet the big one: `TRUST_NEEDED`.

@@ -590,17 +590,31 @@
       };
       const q = dec(M.pos, Uint16Array), idx = dec(M.idx, Uint16Array), col = dec(M.col, Uint8Array);
       const nf = idx.length / 3, sc = [0, 1, 2].map((a) => (M.max[a] - M.min[a]) / 65535), v = new THREE.Vector3();
+      // every corner once in world space; then the passages are smoothed (the pools' water stays exactly level)
+      const nv = q.length / 3, vp = new Float32Array(nv * 3), fixed = new Uint8Array(nv);
+      for (let i = 0; i < nv; i++) {
+        islandToWorld(M.min[0] + q[i * 3] * sc[0], M.min[1] + q[i * 3 + 1] * sc[1], M.min[2] + q[i * 3 + 2] * sc[2], v);
+        vp[i * 3] = v.x; vp[i * 3 + 1] = v.y; vp[i * 3 + 2] = v.z;
+      }
+      const isWater = (f) => col[f * 3 + 2] > 153 && col[f * 3 + 2] > col[f * 3] + 59;
+      for (let f = 0; f < nf; f++) if (isWater(f)) for (let k = 0; k < 3; k++) fixed[idx[f * 3 + k]] = 1;
+      const shape = G.IslandParts ? G.IslandParts.shaper(ISL.B) : null;
+      this.isleShape = shape;
+      if (shape) for (let i = 0; i < nv; i++) if (!fixed[i]) vp[i * 3 + 1] = shape.y(vp[i * 3], vp[i * 3 + 1], vp[i * 3 + 2]);
       let pos = new Float32Array(nf * 9), cols = new Float32Array(nf * 9), n = 0;
       const keep = G.IslandParts ? G.IslandParts.keep(ISL.B) : null; // a few faces have to go (railings at the bridges, ...)
+      const trail = new THREE.Color(0xd9c59a), rnd = G.mulberry32(77);
       for (let f = 0; f < nf; f++) {
         let cx = 0, cy = 0, cz = 0;
         for (let k = 0; k < 3; k++) {
           const i = idx[f * 3 + k] * 3, o = (n * 3 + k) * 3;
-          islandToWorld(M.min[0] + q[i] * sc[0], M.min[1] + q[i + 1] * sc[1], M.min[2] + q[i + 2] * sc[2], v);
-          pos[o] = v.x; pos[o + 1] = v.y; pos[o + 2] = v.z;
-          cols[o] = col[f * 3] / 255; cols[o + 1] = col[f * 3 + 1] / 255; cols[o + 2] = col[f * 3 + 2] / 255;
-          cx += v.x / 3; cy += v.y / 3; cz += v.z / 3;
+          pos[o] = vp[i]; pos[o + 1] = vp[i + 1]; pos[o + 2] = vp[i + 2];
+          cx += vp[i] / 3; cy += vp[i + 1] / 3; cz += vp[i + 2] / 3;
         }
+        let r = col[f * 3] / 255, g = col[f * 3 + 1] / 255, b = col[f * 3 + 2] / 255;
+        const j = 0.94 + rnd() * 0.12;
+        if (shape && !isWater(f) && shape.paint(cx, cy, cz)) { r = trail.r * j; g = trail.g * j; b = trail.b * j; } // the sandy trail
+        for (let k = 0; k < 3; k++) { const o = (n * 3 + k) * 3; cols[o] = r; cols[o + 1] = g; cols[o + 2] = b; }
         if (!keep || keep(cx, cy, cz, col[f * 3] / 255, col[f * 3 + 1] / 255, col[f * 3 + 2] / 255)) n++;
       }
       pos = pos.slice(0, n * 9);
@@ -628,7 +642,8 @@
       // the grid covers the island and everything added to it (the stairs reach out into the meadow)
       const b = new THREE.Box3(new THREE.Vector3(ISL.x0, 0, ISL.z0), new THREE.Vector3(ISL.x1, 0, ISL.z1));
       for (const part of this.islandParts) b.union(new THREE.Box3().setFromObject(part));
-      const m = 4, w = new G.IslandWalk(b.min.x - m, b.min.z - m, b.max.x + m, b.max.z + m, (x, z) => this.heightAt(x, z));
+      // the ground: in deep water the height you swim at (1 m below the surface, like the kid in player.js), not the bed
+      const m = 4, w = new G.IslandWalk(b.min.x - m, b.min.z - m, b.max.x + m, b.max.z + m, (x, z) => Math.max(this.heightAt(x, z), this.waterLevelAt(x, z) - 1));
       const g = this.island.geometry, c = g.attributes.color.array;
       w.add(g.attributes.position.array, (t) => c[t * 9 + 2] > 0.6 && c[t * 9 + 2] > c[t * 9] + 0.23); // the garden pools
       for (const part of this.islandParts) {
@@ -640,9 +655,13 @@
           out[i + 1] = e[1] * p[i] + e[5] * p[i + 1] + e[9] * p[i + 2] + e[13];
           out[i + 2] = e[2] * p[i] + e[6] * p[i + 1] + e[10] * p[i + 2] + e[14];
         }
-        w.add(out, null, !!part.userData.solid);
+        w.add(out, null, !!part.userData.solid, true);
       }
+      if (this.isleShape) w.corridor = this.isleShape.walk; // on the passages you walk on their smooth surface
       w.finish();
+      // you can always walk back down to the meadow: no ledges you could drop onto but never leave again
+      const st = this.isle && this.isle.stairs;
+      if (st) w.noTraps(st.x, st.z0 - 1.5, this.heightAt(st.x, st.z0 - 1.5));
       return (this.walk = w);
     }
     // tests: show which floors of the island the kid can reach from (sx, sz) (green) and which not (red).
@@ -658,7 +677,7 @@
         if (!f) continue;
         const i = c % w.nx, j = (c / w.nx) | 0, x = w.x0 + (i + 0.5) * G.IslandWalk.CELL, z = w.z0 + (j + 0.5) * G.IslandWalk.CELL;
         for (let k = 0; k < f.length; k += 3) {
-          if (f[k] < this.heightAt(x, z) + 0.3) continue;
+          if (f[k] < Math.max(this.heightAt(x, z), this.waterLevelAt(x, z) - 1) + 0.3) continue;
           const ok = got.has(c * 4096 + Math.round(f[k] * 20));
           pos.push(x, f[k] + 0.12, z);
           col.push(ok ? 0.1 : 1, ok ? 0.9 : 0.15, ok ? 0.2 : 0.1);

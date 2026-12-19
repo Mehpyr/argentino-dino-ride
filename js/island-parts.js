@@ -12,7 +12,7 @@
 
   const L = {
     stairs: { dx: 8.4, z0: -23.4, z1: -16.7, w: 1.9 },
-    spiral: { dx: -10.9, dz: 1.9, r: 1.75, pole: 0.2, deg: 20 },
+    spiral: { dx: -10.9, dz: 1.9, r: 1.75, pole: 0.2, deg: 20, dir: -1 }, // dir -1: climbs clockwise, so the first step faces the paths
     lower: { ang: 46, h: 16.4, len: 2.3 }, // bridge to the lower deck (angle: from +x towards +z)
     upper: { ang: 26, h: 24.5, len: 3.7 }, // bridge to the upper deck (two turns higher)
     scope: { dx: -2.9, dz: 3.2, h: 24.5, step: 0.36, w: 1.7, d: 1.0, ox: 0.4, oz: 0.1 }, // on a little lookout step (the deck's fence is as high as your eyes)
@@ -22,9 +22,27 @@
     rim: { dx: -0.7, dz: -18.65, h: 1.95, r: 1.1 },
     river: { dx: -0.9, dz: -21.2 },
     fence: { dx0: -2.3, dx1: 5.7, dz0: -9.2, dz1: -4.3, h0: 3.3, h1: 7.4 }, // the bamboo fence in the garden is in the way
+    // smooth passages: nodes [dx, dz, height above the base], w: half width. The kid walks on them like on a smooth
+    // ramp. path: pressed flat and painted as a sandy trail; stairs: the model's stone steps stay as they are, only
+    // rocks and bumps on them are squashed (you glide up and down them)
+    ways: [
+      { kind: 'path', w: 0.9, n: [[8.35, -16.5, 3.47], [8.05, -15.3, 3.58], [7.5, -13.3, 3.84], [7.3, -10.3, 4.58], [7.3, -7.3, 5.06], [7.0, -5.4, 5.45], [6.65, -3.6, 6.2], [6.7, -2.3, 6.45]] }, // garden: front stairs -> east stairs
+      { kind: 'stairs', w: 0.9, n: [[6.7, -2.3, 6.45], [9.9, -2.0, 7.95], [11.3, -1.0, 8.3], [11.7, 0.0, 8.65], [11.8, 2.0, 9.95]] }, // east stone stairs
+      { kind: 'path', w: 0.8, n: [[11.8, 2.0, 9.95], [11.6, 3.4, 10.0], [11.0, 5.0, 9.85], [9.6, 6.4, 9.8], [8.4, 6.9, 10.45], [6.1, 7.0, 10.55], [4.8, 6.9, 10.8], [3.6, 6.4, 11.3], [2.4, 5.6, 11.5], [-0.4, 4.9, 11.5], [-2.6, 4.2, 11.1], [-4.4, 3.7, 10.35], [-6.2, 3.2, 9.75], [-7.9, 2.5, 9.72]] }, // the terrace behind the spring
+      { kind: 'path', w: 0.75, f: 0.7, n: [[7.9, -15.4, 3.56], [5.1, -14.9, 3.45], [2.6, -14.5, 3.0], [1.1, -14.2, 2.62], [-1.4, -14.0, 2.6], [-3.9, -13.6, 2.7], [-5.8, -13.5, 2.85], [-7.6, -13.6, 3.55], [-7.9, -12.2, 4.25], [-7.8, -10.4, 4.7], [-7.5, -8.3, 5.05]] }, // across the garden, up the slope in the west
+      { kind: 'stairs', w: 0.9, n: [[-7.5, -8.3, 5.05], [-9.7, -4.7, 7.95], [-9.6, -3.0, 8.05], [-8.6, -1.1, 9.05]] }, // west stone stairs
+      { kind: 'stairs', w: 1.25, n: [[-8.6, -1.1, 9.05], [-8.7, 0.3, 9.6]] }, // their top: wider (a high corner of the terrace was in the way)
+      { kind: 'path', w: 1.0, n: [[-8.7, 0.3, 9.6], [-9.7, 1.0, 9.68]] }, // on to the spiral staircase
+      { kind: 'path', w: 1.1, n: [[-8.9, -1.3, 8.9], [-10.0, 0.1, 9.68]] }, // the shortcut everybody takes from the stairs to the spiral staircase
+    ],
+    plazas: [
+      { dx: -10.9, dz: 1.9, r: 2.4, h: 9.68 }, // round the foot of the spiral staircase (the old stump there is pressed flat)
+      { dx: 4.1, dz: 6.25, r: 0.7, f: 0.5, h: 11.05, deep: true }, // a crack in the path behind the spring
+    ],
   };
   const WOOD = 0x93633a, WOOD2 = 0xa8743f, RAIL = 0xdcbb6c, ROPE = 0xc8a258, STONE = 0xbdb3a0, STONE2 = 0xa79d89;
   const ROCK = 0x8f867a, ROCK2 = 0x7a7166, WATER = 0x4fb4e6, MOSS = 0x6aa041;
+  const BRIDGE_W = 1.75; // wide enough to walk across without bumping into the ropes
 
   const P = (dx, dz) => [W.ISLAND.x + dx, W.ISLAND.z + dz];
   const spiralC = () => P(L.spiral.dx, L.spiral.dz);
@@ -35,10 +53,10 @@
 
   // faces of the island model that have to go: the railings where the bridges arrive, the bamboo fence in the garden
   function keep(base) {
-    const holes = [L.lower, L.upper].map((b) => { const e = bridgeEnd(b, -0.7); return [e[0], e[1], base + b.h + 0.12, base + b.h + 1.9]; });
+    const holes = [L.lower, L.upper].map((b) => { const e = bridgeEnd(b, -0.8); return [e[0], e[1], base + b.h + 0.12, base + b.h + 1.9]; });
     const f = L.fence, fx0 = W.ISLAND.x + f.dx0, fx1 = W.ISLAND.x + f.dx1, fz0 = W.ISLAND.z + f.dz0, fz1 = W.ISLAND.z + f.dz1;
     return (x, y, z, r, g, b) => {
-      for (const hl of holes) if (Math.hypot(x - hl[0], z - hl[1]) < 1.0 && y > hl[2] && y < hl[3]) return false;
+      for (const hl of holes) if (Math.hypot(x - hl[0], z - hl[1]) < 1.6 && y > hl[2] && y < hl[3]) return false;
       if (x > fx0 && x < fx1 && z > fz0 && z < fz1 && y > base + f.h0 && y < base + f.h1 && r > 0.55 && r > b + 0.25 && g > 0.45) return false;
       return true;
     };
@@ -49,6 +67,52 @@
     world.scene.add(m);
     if (walk) { m.userData.solid = !!solid; world.islandParts.push(m); }
     return m;
+  }
+
+  // ---------- the smooth passages ----------
+  // shaper(base).y(x, y, z): new height of an island vertex (bumps on a passage squashed, dips filled);
+  // .paint(x, y, z): is this face part of a sandy trail?  .walk(x, z): the passage's smooth floor here ({h, up, dn}) or null
+  const UP = 1.25, UP2 = 1.9, DN = 0.7, DN2 = 1.5; // full / fading out: higher things (trees, walls) stay as they are
+  function shaper(base) {
+    const segs = [];
+    const seg = (a, b, w, f, kind, deep) => {
+      const [ax, az] = P(a[0], a[1]), [bx, bz] = P(b[0], b[1]), m = w + f;
+      segs.push({ ax, az, ah: base + a[2], bx, bz, bh: base + b[2], w, f, tol: kind === 'stairs' ? 0.15 : 0.04, paint: kind !== 'stairs',
+        dn: deep ? 2.5 : DN, dn2: deep ? 3.0 : DN2, x0: Math.min(ax, bx) - m, x1: Math.max(ax, bx) + m, z0: Math.min(az, bz) - m, z1: Math.max(az, bz) + m });
+    };
+    for (const way of L.ways) for (let i = 0; i < way.n.length - 1; i++) seg(way.n[i], way.n[i + 1], way.w, way.f || 0.9, way.kind);
+    for (const p of L.plazas) seg([p.dx, p.dz, p.h], [p.dx, p.dz, p.h], p.r, p.f || 1.2, 'path', p.deep);
+    const smooth = (t) => t * t * (3 - 2 * t);
+    const at = (x, z) => {
+      let best = null;
+      for (const s of segs) {
+        if (x < s.x0 || x > s.x1 || z < s.z0 || z > s.z1) continue;
+        const ux = s.bx - s.ax, uz = s.bz - s.az, l2 = ux * ux + uz * uz;
+        const t = l2 > 0 ? G.clamp(((x - s.ax) * ux + (z - s.az) * uz) / l2, 0, 1) : 0;
+        const d = Math.hypot(x - s.ax - ux * t, z - s.az - uz * t);
+        const k = d <= s.w ? 1 : d >= s.w + s.f ? 0 : smooth((s.w + s.f - d) / s.f);
+        if (k > 0 && (!best || k > best.k || (k === best.k && d < best.d))) best = { k, d, s, h: s.ah + (s.bh - s.ah) * t };
+      }
+      return best;
+    };
+    return {
+      y(x, y, z) {
+        const c = at(x, z);
+        if (!c) return y;
+        const dy = y - c.h, s = c.s;
+        const want = dy > s.tol ? c.h + s.tol : dy < -s.tol ? c.h - s.tol : y;
+        const v = dy >= 0 ? (dy <= UP ? 1 : dy >= UP2 ? 0 : smooth((UP2 - dy) / (UP2 - UP))) : (-dy <= s.dn ? 1 : -dy >= s.dn2 ? 0 : smooth((s.dn2 + dy) / (s.dn2 - s.dn)));
+        return y + c.k * v * (want - y);
+      },
+      paint(x, y, z) {
+        const c = at(x, z);
+        return !!c && c.s.paint && c.d <= c.s.w - 0.1 && Math.abs(y - c.h) < 0.2;
+      },
+      walk(x, z) {
+        const c = at(x, z);
+        return c && c.d <= c.s.w - 0.05 ? { h: c.h, up: UP, dn: 0.9 } : null;
+      },
+    };
   }
   const stone = (b, x, y, z, sx, sy, sz, ry, col) => b.add(G.geo.box(), G.M(x, y, z, 0, ry || 0, 0, sx, sy, sz), col, 0.06);
 
@@ -98,11 +162,13 @@
     for (const a of [a0, a1]) quad(at(a, r0, y0), at(a, r1, y0), at(a, r1, y1), at(a, r0, y1), inside); // risers
   }
   function buildSpiral(world, base) {
-    const S = L.spiral, c = spiralC(), R = S.r, step = S.deg * D2R;
+    const S = L.spiral, c = spiralC(), R = S.r, step = S.deg * D2R, dir = S.dir || 1, aL = L.lower.ang * D2R;
     const deck = (b) => { const e = bridgeEnd(b, -0.3), h = world.islandBelow(e[0], e[1], base + b.h + 0.9); return h > base + b.h - 0.8 ? h : base + b.h; };
-    const hL = deck(L.lower), hU = deck(L.upper);
-    const turns = Math.round(((L.upper.ang - L.lower.ang + 720) * D2R) / step); // steps between the two landings
-    const rise = (hU - hL) / turns, perTurn = Math.round(360 / S.deg);
+    const hL = deck(L.lower), hU = deck(L.upper), perTurn = Math.round(360 / S.deg);
+    // steps between the two landings: the right angle in the right direction, low enough steps
+    let turns = Math.round(((((L.upper.ang - L.lower.ang) * dir) % 360) + 360) % 360 / S.deg) || perTurn;
+    while ((hU - hL) / turns > 0.235) turns += perTurn;
+    const rise = (hU - hL) / turns, ang = (i) => aL + dir * i * step;
     const b = new G.Builder(902), wood = new G.Builder(903);
     const steps = [];
     // the terrace under a step (lowest and highest point)
@@ -117,30 +183,25 @@
     };
     // steps from the top landing down to the terrace (the lowest one at most a small step above it)
     for (let i = turns; ; i--) {
-      const h = hL + i * rise, a = L.lower.ang * D2R + i * step;
+      const h = hL + i * rise, a = ang(i);
       if (h < base + 6) break;
       const g = under(a, h);
       if (h - g[0] < 0.08) break; // reached the terrace
-      steps.push({ h, a, ground: g[0] });
+      steps.push({ h, a, i, ground: g[0] });
     }
-    const bottom = steps.length ? steps[steps.length - 1] : { h: hL, a: L.lower.ang * D2R };
+    const bottom = steps.length ? steps[steps.length - 1] : { h: hL, a: aL, i: 0 };
     steps.forEach((s, k) => {
       const land = Math.abs(s.h - hL) < 0.01 || Math.abs(s.h - hU) < 0.01;
       const span = land ? 70 * D2R : step, ov = 0.6 * D2R;
       wedge(wood, c, S.pole + 0.02, R + 0.05, s.a - span / 2 - ov, s.a + span / 2 + ov, s.h - 0.12, s.h, land ? WOOD2 : (k % 2 ? WOOD : WOOD2));
-      // a few struts under the lowest turn (higher up they would go right through the steps below)
-      if (k >= steps.length - perTurn && s.h - s.ground > 1.2 && k % 3 === 0) {
-        const sx = c[0] + Math.cos(s.a) * R * 0.9, sz = c[1] + Math.sin(s.a) * R * 0.9;
-        b.add(G.geo.cyl(1, 1, 5), G.MB(V(sx, s.ground - 0.2, sz), V(sx, s.h - 0.1, sz), 0.07), WOOD, 0.05);
-      }
-    });
+    }); // (the steps hang on the trunk in the middle: no struts at the foot that could be in your way)
     // the pole in the middle (a trunk) and the railing posts and rope along the outer edge
     const poleBottom = Math.min(bottom.ground !== undefined ? bottom.ground : bottom.h, hL) - 0.4;
     b.add(G.geo.cyl(0.85, 1, 8), G.MB(V(c[0], poleBottom, c[1]), V(c[0], hU + 2.2, c[1]), S.pole + 0.08), 0x7d5c40, 0.05);
     b.add(G.geo.cone(8), G.M(c[0], hU + 2.75, c[1], 0, 0, 0, 0.9, 1.1, 0.9), 0xd8ac52, 0.06); // a little thatched cap
     const gap = (s) => [L.lower, L.upper].some((br, k) => Math.abs(s.h - (k ? hU : hL)) < rise * 2.5 && Math.abs(G.angleDiff(s.a, br.ang * D2R)) < 40 * D2R);
     let prev = null;
-    for (let i = steps.length - 1; i >= 0; i--) {
+    for (let i = steps.length - 4; i >= 0; i--) { // the lowest three steps are open: you can step on from anywhere on the plaza
       const s = steps[i];
       if (gap(s)) { prev = null; continue; }
       const px = c[0] + Math.cos(s.a) * (R - 0.06), pz = c[1] + Math.sin(s.a) * (R - 0.06), top = V(px, s.h + 0.95, pz);
@@ -151,20 +212,21 @@
     for (const [br, h] of [[L.lower, hL], [L.upper, hU]]) buildBridge(b, wood, c, R, br, h);
     mesh(wood, world, true);
     mesh(b, world, true, true); // pole, railings and ropes: you bump into them but never stand on them
-    return { c, hL, hU, rise, steps: steps.length, bottom: bottom.h - base, entry: bottom.a };
+    return { c, hL, hU, rise, steps: steps.length, bottom: bottom.h - base, bottomH: bottom.h, entry: bottom.a, r: R, pole: S.pole,
+      dir, step, perTurn, aL, aU: L.upper.ang * D2R, iBottom: bottom.i, n: turns };
   }
   function buildBridge(b, wood, c, R, br, h) {
     const a = br.ang * D2R, dx = Math.cos(a), dz = Math.sin(a), px = -dz, pz = dx;
-    const s0 = R - 0.15, s1 = R + br.len, mid = (s0 + s1) / 2;
-    wood.add(G.geo.box(), G.M(c[0] + dx * mid, h - 0.06, c[1] + dz * mid, 0, -a, 0, s1 - s0, 0.12, 1.25), WOOD, 0.05);
+    const s0 = R - 0.15, s1 = R + br.len, mid = (s0 + s1) / 2, hw = BRIDGE_W / 2;
+    wood.add(G.geo.box(), G.M(c[0] + dx * mid, h - 0.06, c[1] + dz * mid, 0, -a, 0, s1 - s0, 0.12, BRIDGE_W + 0.05), WOOD, 0.05);
     for (let k = 0; k < 5; k++) { // planks on top
       const d = s0 + (k + 0.5) * (s1 - s0) / 5;
-      wood.add(G.geo.box(), G.M(c[0] + dx * d, h + 0.005, c[1] + dz * d, 0, -a, 0, (s1 - s0) / 5 - 0.05, 0.02, 1.2), k % 2 ? WOOD2 : RAIL, 0.06);
+      wood.add(G.geo.box(), G.M(c[0] + dx * d, h + 0.005, c[1] + dz * d, 0, -a, 0, (s1 - s0) / 5 - 0.05, 0.02, BRIDGE_W), k % 2 ? WOOD2 : RAIL, 0.06);
     }
-    for (const side of [-1, 1]) {
+    for (const side of [-1, 1]) { // the railing starts where the bridge leaves the landing, so it is not in your way up there
       let prev = null;
-      for (const d of [s0 + 0.1, mid, s1 - 0.25]) {
-        const x = c[0] + dx * d + px * side * 0.62, z = c[1] + dz * d + pz * side * 0.62, top = V(x, h + 0.95, z);
+      for (const d of [R + 0.25, (R + 0.25 + s1 - 0.25) / 2, s1 - 0.25]) {
+        const x = c[0] + dx * d + px * side * hw, z = c[1] + dz * d + pz * side * hw, top = V(x, h + 0.95, z);
         b.add(G.geo.cyl(1, 1, 5), G.MB(V(x, h - 0.15, z), top, 0.05), RAIL, 0.05);
         if (prev) b.add(G.geo.cyl(1, 1, 5), G.MB(prev, top, 0.03), ROPE, 0.04);
         prev = top;
@@ -277,7 +339,7 @@
       tri.add(G.geo.cyl(1, 1, 5), G.MB(V(p[0] + Math.cos(a) * 0.42, h, p[1] + Math.sin(a) * 0.42), V(p[0], h + 1.05, p[1]), 0.035), 0x6e5038, 0.05);
     }
     tri.add(G.geo.cyl(1, 1, 6), G.M(p[0], h + 1.08, p[1], 0, 0, 0, 0.07, 0.08, 0.07), 0x8a6a40, 0.04);
-    const tm = mesh(tri, world, true, true);
+    const tm = mesh(tri, world, false); // not part of the walk grid: you take it along (the kid bumps into it like into a post)
     tm.castShadow = true;
     const sb = new G.Builder(907);
     sb.add(G.geo.cyl(1, 0.85, 10), G.M(0, 0, -0.15, Math.PI / 2, 0, 0, 0.085, 0.75, 0.085), 0xc9962e, 0.03); // brass tube
@@ -290,12 +352,13 @@
     scope.rotation.order = 'YXZ';
     scope.rotation.set(0.14, 0, 0); // looking out over the valley (north), a little up
     world.scene.add(scope);
-    return { x: p[0], y: h, z: p[1], scope, taken: false };
+    return { x: p[0], y: h, z: p[1], scope, tripod: tm, r: 0.36, taken: false };
   }
 
   G.IslandParts = {
     L,
     keep,
+    shaper,
     build(world, base) {
       const out = {};
       out.stairs = buildStairs(world, base);
